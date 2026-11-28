@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Immich Delta Sync Album & Shared Photo Preservation**: Editing a photo in Immich (such as updating tags, faces, descriptions, or location) no longer drops its membership in unmodified albums or resets shared album visibility during incremental background syncs.
+- **Immich Delta Sync Album & Shared Photo Preservation**: Editing a photo in Immich (such as updating tags, faces, descriptions, or location) no longer drops its membership in unmodified albums or resets shared album visibility during incremental background syncs, emptied albums clear cleanly, and transient network errors preserve existing album links.
+- **Cloudflare Access Header & Key Rotation Hardening**: Tightened Zero Trust header handling so generic proxy headers cannot spoof account roles or display names behind Cloudflare Access, and ensured Cloudflare signing key rotation refreshes reliably on freshly booted hosts.
 - **Historical Pre-1970 Scanned Photo Dates in Local Mode**: Scanned historical and vintage family photos dated between `1826` and `1969` (including date-only EXIF stamps) now retain their true capture dates in local folder mode instead of falling back to file modification dates.
 - **Challenge Photo Rotation Across Repeated Matches**: Creating multiplayer challenges now tracks played photos and prioritizes unplayed memories first, matching local gameplay so consecutive challenges rotate through your library before repeating photos.
 
