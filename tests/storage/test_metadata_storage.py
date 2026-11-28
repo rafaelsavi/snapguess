@@ -2740,3 +2740,161 @@ def test_init_schema_purges_legacy_videos(tmp_path: Path) -> None:
     remaining_junctions = db_mgr.fetch_all('SELECT asset_id FROM asset_people')
     assert len(remaining_junctions) == 1
     assert remaining_junctions[0]['asset_id'] == 'img-1'
+
+
+@pytest.mark.asyncio
+async def test_delta_sync_preserves_album_on_fetch_error_and_clears_emptied_album(tmp_path: Path) -> None:
+    """Delta sync must not wipe album links on transient ImmichClientError and must clear emptied albums."""
+    from src.providers.immich import ImmichClientError
+
+    db_mgr = DatabaseManager(tmp_path / 'delta_album_edge.db')
+    meta_store = MetadataStore(db_mgr)
+
+    phase = 'full'
+
+    class MockEdgeImmich:
+        def _library_key(self, lib: str) -> str:
+            return 'key-edge'
+
+        async def supports_search_v2(self) -> bool:
+            return True
+
+        async def _current_user_id(self, key: str) -> str:
+            return 'user-me'
+
+        async def _request_json(self, method: str, path: str, key: str, json: Any = None) -> Any:
+            if path == '/people':
+                return []
+            if path == '/tags':
+                return []
+            if path == '/albums':
+                if phase == 'full':
+                    return [
+                        {
+                            'id': 'alb-flaky',
+                            'albumName': 'Flaky Shared',
+                            'shared': True,
+                            'assetCount': 1,
+                            'updatedAt': '2025-01-01T10:00:00Z',
+                        },
+                        {
+                            'id': 'alb-emptied',
+                            'albumName': 'Emptied Shared',
+                            'shared': True,
+                            'assetCount': 1,
+                            'updatedAt': '2025-01-01T10:00:00Z',
+                        },
+                    ]
+                if phase == 'delta_error':
+                    return [
+                        {
+                            'id': 'alb-flaky',
+                            'albumName': 'Flaky Shared',
+                            'shared': True,
+                            'assetCount': 1,
+                            'updatedAt': '2025-01-02T10:00:00Z',  # triggers delta fetch -> raises error
+                        },
+                        {
+                            'id': 'alb-emptied',
+                            'albumName': 'Emptied Shared',
+                            'shared': True,
+                            'assetCount': 1,
+                            'updatedAt': '2025-01-01T10:00:00Z',
+                        },
+                    ]
+                # phase == 'delta_empty'
+                return [
+                    {
+                        'id': 'alb-flaky',
+                        'albumName': 'Flaky Shared',
+                        'shared': True,
+                        'assetCount': 1,
+                        'updatedAt': '2025-01-01T10:00:00Z',
+                    },
+                    {
+                        'id': 'alb-emptied',
+                        'albumName': 'Emptied Shared',
+                        'shared': True,
+                        'assetCount': 0,  # last photo removed -> 0 assets
+                        'updatedAt': '2025-01-03T10:00:00Z',
+                    },
+                ]
+            if path == '/search/metadata':
+                flt = (json or {}).get('filter', {})
+                if 'albumIds' in flt:
+                    alb_id = flt['albumIds']['any'][0]
+                    if phase == 'delta_error' and alb_id == 'alb-flaky':
+                        raise ImmichClientError('Transient 502 while fetching album contents')
+                    if alb_id == 'alb-flaky':
+                        return {'assets': {'items': [{'id': 'asset-flaky', 'ownerId': 'user-me'}]}}
+                    if alb_id == 'alb-emptied':
+                        return {'assets': {'items': [{'id': 'asset-emptied', 'ownerId': 'user-me'}]}}
+                    return {'assets': {'items': []}}
+
+                if phase == 'full':
+                    return {
+                        'assets': {
+                            'items': [
+                                {
+                                    'id': 'asset-flaky',
+                                    'type': 'IMAGE',
+                                    'ownerId': 'user-me',
+                                    'exifInfo': {
+                                        'latitude': 48.85,
+                                        'longitude': 2.35,
+                                        'dateTimeOriginal': '2024-05-01T12:00:00Z',
+                                    },
+                                    'updatedAt': '2025-01-01T10:00:00Z',
+                                },
+                                {
+                                    'id': 'asset-emptied',
+                                    'type': 'IMAGE',
+                                    'ownerId': 'user-me',
+                                    'exifInfo': {
+                                        'latitude': 41.90,
+                                        'longitude': 12.49,
+                                        'dateTimeOriginal': '2024-05-02T12:00:00Z',
+                                    },
+                                    'updatedAt': '2025-01-01T10:00:00Z',
+                                },
+                            ],
+                            'nextCursor': None,
+                        }
+                    }
+                return {'assets': {'items': [], 'nextCursor': None}}
+            return {}
+
+        async def get_asset_count(self, library_name: str) -> int | None:
+            return 2
+
+        def _extract_total_assets(self, raw: Any) -> int | None:
+            return 2
+
+        def _extract_asset_items(self, raw: Any) -> list[dict[str, Any]]:
+            assets = raw.get('assets', {})
+            return assets.get('items', []) if isinstance(assets, dict) else []
+
+    sync_engine = SyncEngine(MockEdgeImmich(), meta_store)  # type: ignore
+
+    # 1. Full sync establishes both shared albums and links
+    await sync_engine.sync_library('family', force_full=True)
+    flaky_crit = AssetFilterCriteria(library_names=('family',), album_ids=('alb-flaky',))
+    emptied_crit = AssetFilterCriteria(library_names=('family',), album_ids=('alb-emptied',))
+    assert meta_store.count_eligible_assets(flaky_crit) == 1
+    assert meta_store.count_eligible_assets(emptied_crit) == 1
+
+    # 2. Delta sync where alb-flaky fails with ImmichClientError: membership and is_shared MUST remain intact
+    phase = 'delta_error'
+    await sync_engine.sync_library('family', force_full=False)
+    assert meta_store.count_eligible_assets(flaky_crit) == 1
+    flaky_row = db_mgr.fetch_one("SELECT is_shared FROM assets WHERE id = 'asset-flaky'")
+    assert flaky_row is not None and flaky_row['is_shared'] == 1
+
+    # 3. Delta sync where alb-emptied drops to assetCount == 0: stale link cleared and is_shared reset to 0
+    phase = 'delta_empty'
+    await sync_engine.sync_library('family', force_full=False)
+    assert meta_store.count_eligible_assets(emptied_crit) == 0
+    emptied_row = db_mgr.fetch_one("SELECT is_shared FROM assets WHERE id = 'asset-emptied'")
+    assert emptied_row is not None and emptied_row['is_shared'] == 0
+    # Unrelated album remains untouched
+    assert meta_store.count_eligible_assets(flaky_crit) == 1

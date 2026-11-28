@@ -512,6 +512,7 @@ class SyncEngine:
 
             indexed_album_ids = await asyncio.to_thread(self._metadata_store.get_indexed_album_ids, library_name)
             albums_to_fetch: list[tuple[str, int]] = []  # (album_id, asset_count)
+            empty_delta_album_ids: set[str] = set()
 
             for alb in albums_list:
                 if isinstance(alb, dict):
@@ -539,6 +540,9 @@ class SyncEngine:
                                 )
                                 if is_new or is_modified:
                                     albums_to_fetch.append((aid, asset_count))
+                        elif is_delta and aid in indexed_album_ids:
+                            # Previously indexed album now has 0 assets: clear stale links with zero API calls
+                            empty_delta_album_ids.add(aid)
 
             await asyncio.to_thread(self._metadata_store.upsert_albums, library_name, albums_data)
             known_album_ids = {a['id'] for a in albums_data}
@@ -554,6 +558,8 @@ class SyncEngine:
                 await asyncio.to_thread(self._metadata_store.prune_missing_albums, library_name, known_album_ids)
 
             # Concurrent album asset fetching (bounded concurrency pool of 15)
+            modified_junction_inserts: list[tuple[str, str]] = []
+            clear_album_ids: set[str] = set(empty_delta_album_ids)
             if albums_to_fetch:
                 self._metadata_store.set_sync_state(
                     library_name,
@@ -565,7 +571,7 @@ class SyncEngine:
                 )
                 album_semaphore = asyncio.Semaphore(15)
 
-                async def _fetch_album_contents(alb_id: str, count: int) -> tuple[str, list[str]]:
+                async def _fetch_album_contents(alb_id: str, count: int) -> tuple[str, list[str] | None]:
                     async with album_semaphore:
                         try:
                             # Primary endpoint for retrieving album assets (POST /search/metadata)
@@ -616,16 +622,16 @@ class SyncEngine:
                             return alb_id, item_ids
                         except ImmichClientError as exc:
                             logger.warning('Failed to fetch assets for album %s: %s', alb_id, exc)
-                            return alb_id, []
+                            return alb_id, None
 
                 fetched_results = await asyncio.gather(
                     *(_fetch_album_contents(alb_id, cnt) for alb_id, cnt in albums_to_fetch)
                 )
 
                 # Populate album_asset_map & update modified album junctions in SQLite
-                modified_junction_inserts: list[tuple[str, str]] = []
-                clear_album_ids: set[str] = set()
                 for alb_id, item_ids in fetched_results:
+                    if item_ids is None:
+                        continue
                     if is_delta:
                         clear_album_ids.add(alb_id)
                     for item_id in item_ids:
@@ -635,25 +641,25 @@ class SyncEngine:
                         if is_delta:
                             modified_junction_inserts.append((item_id, alb_id))
 
-                if modified_junction_inserts or clear_album_ids:
-                    await asyncio.to_thread(
-                        self._metadata_store.link_album_assets,
-                        library_name,
-                        modified_junction_inserts,
-                        clear_album_ids=clear_album_ids if is_delta else None,
-                    )
-                    logger.info(
-                        "Updated album junctions for %d modified album(s) (%d asset link(s)) in library '%s'",
-                        len(clear_album_ids) if is_delta else len(fetched_results),
-                        len(modified_junction_inserts),
-                        library_name,
-                    )
-                else:
-                    logger.info(
-                        "Completed album asset content fetching for %d album(s) in library '%s'",
-                        len(fetched_results),
-                        library_name,
-                    )
+            if modified_junction_inserts or clear_album_ids:
+                await asyncio.to_thread(
+                    self._metadata_store.link_album_assets,
+                    library_name,
+                    modified_junction_inserts,
+                    clear_album_ids=clear_album_ids if is_delta else None,
+                )
+                logger.info(
+                    "Updated album junctions for %d modified album(s) (%d asset link(s)) in library '%s'",
+                    len(clear_album_ids) if is_delta else len(albums_to_fetch),
+                    len(modified_junction_inserts),
+                    library_name,
+                )
+            elif albums_to_fetch:
+                logger.info(
+                    "Completed album asset content fetching for %d album(s) in library '%s'",
+                    len(albums_to_fetch),
+                    library_name,
+                )
 
             # 3. Fetch & store tags
             try:
