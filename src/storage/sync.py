@@ -81,7 +81,7 @@ class SyncEngine:
             libs = self._provider.list_libraries()
         else:
             all_states = self._metadata_store.get_all_sync_states()
-            libs = [s['library_name'] for s in all_states] or list(self._active_sync_tasks.keys())
+            libs = [s['library_name'] for s in all_states] or list(self._active_sync_tasks.copy().keys())
 
         if not libs:
             return 0.0
@@ -133,7 +133,7 @@ class SyncEngine:
 
     def is_any_syncing(self) -> bool:
         """Check whether any background synchronization task is actively running across all libraries."""
-        return any(not t.done() for t in self._active_sync_tasks.values())
+        return any(not t.done() for t in self._active_sync_tasks.copy().values())
 
     def cancel_all_syncs(self) -> None:
         """Cancel all in-flight background synchronization tasks."""
@@ -156,7 +156,7 @@ class SyncEngine:
             libs = self._provider.list_libraries()
         else:
             all_states = self._metadata_store.get_all_sync_states()
-            libs = [s['library_name'] for s in all_states] or list(self._active_sync_tasks.keys())
+            libs = [s['library_name'] for s in all_states] or list(self._active_sync_tasks.copy().keys())
         states = [self._metadata_store.get_sync_state(lib) for lib in libs]
 
         total_assets = sum(s.get('total_assets', 0) or 0 for s in states)
@@ -210,10 +210,12 @@ class SyncEngine:
 
         last_sync_duration = most_recent.get('last_sync_duration_seconds') if most_recent else None
 
-        target_warning_libs = libs or list(self._sync_warnings.keys())
-        warnings_dict = {lib: self._sync_warnings[lib] for lib in target_warning_libs if lib in self._sync_warnings}
+        warnings_snapshot = self._sync_warnings.copy()
+        target_warning_libs = libs or list(warnings_snapshot.keys())
+        warnings_dict = {lib: warnings_snapshot[lib] for lib in target_warning_libs if lib in warnings_snapshot}
 
-        summaries = [self._last_sync_summaries[lib] for lib in libs if lib in self._last_sync_summaries]
+        summaries_snapshot = self._last_sync_summaries.copy()
+        summaries = [summaries_snapshot[lib] for lib in libs if lib in summaries_snapshot]
         last_sync_summary: dict[str, Any] | None = None
         if summaries:
             last_sync_summary = {

@@ -237,7 +237,7 @@ async def trigger_sync(
         bypass_cooldown=bypass_cooldown,
         available_libraries=available,
     )
-    return sync_engine.get_sync_status(available_libraries=available)
+    return await asyncio.to_thread(sync_engine.get_sync_status, available)
 
 
 @router.get('/leaderboard', response_model=list[LeaderboardEntry], dependencies=[Depends(require_role(Role.USER))])
