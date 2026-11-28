@@ -119,6 +119,14 @@ def test_unraid_configs_align_with_dockerfile() -> None:
     assert (vars_map['PUID'].text or '').strip() == '99'
     assert vars_map['PGID'].attrib['Default'] == '100'
     assert (vars_map['PGID'].text or '').strip() == '100'
+    assert 'CF_TEAM_DOMAIN' in vars_map
+    assert vars_map['CF_TEAM_DOMAIN'].attrib['Display'] == 'advanced'
+    assert vars_map['CF_TEAM_DOMAIN'].attrib['Required'] == 'false'
+    assert vars_map['CF_TEAM_DOMAIN'].attrib['Default'] == ''
+    assert 'CF_AUD_TAG' in vars_map
+    assert vars_map['CF_AUD_TAG'].attrib['Display'] == 'advanced'
+    assert vars_map['CF_AUD_TAG'].attrib['Required'] == 'false'
+    assert vars_map['CF_AUD_TAG'].attrib['Default'] == ''
 
 
 def test_dockerfile_entrypoint_and_compose_safety() -> None:
@@ -175,6 +183,8 @@ def test_unraid_template_variables_boot_with_load_settings(monkeypatch: pytest.M
     assert immich_settings.immich_server_url == 'http://192.168.1.100:2283/api'
     assert immich_settings.immich_libraries == {'Family': 'replace-with-api-key'}
     assert immich_settings.auth_mode == 'disabled'
+    assert immich_settings.cf_team_domain == ''
+    assert immich_settings.cf_aud_tags == frozenset()
     assert immich_settings.auto_sync_on_startup is True
 
     # 2. Test PHOTO_PROVIDER=local configuration from template
