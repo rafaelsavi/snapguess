@@ -262,8 +262,8 @@ async def fetch_cf_jwks(
         return cached
 
     if cached is not None and force_refresh:
-        last_refresh = _jwks_last_refresh_mono.get(norm_domain, 0.0)
-        if (now_mono - last_refresh) < _JWKS_MIN_REFRESH_INTERVAL_SECONDS:
+        last_refresh = _jwks_last_refresh_mono.get(norm_domain)
+        if last_refresh is not None and (now_mono - last_refresh) < _JWKS_MIN_REFRESH_INTERVAL_SECONDS:
             return cached
 
     certs_url = f'{norm_domain}/cdn-cgi/access/certs'
@@ -279,12 +279,15 @@ async def fetch_cf_jwks(
         keys = [dict(k) for k in raw_keys if isinstance(k, dict) and k.get('kty') == 'RSA']
         if keys:
             _jwks_cache[norm_domain] = keys
-            _jwks_last_refresh_mono[norm_domain] = now_mono
+            _jwks_last_refresh_mono[norm_domain] = time.monotonic()
             return keys
     except Exception as exc:
         logger.warning('Failed to fetch Cloudflare Access JWKS from %s: %s', certs_url, exc)
 
-    return cached or []
+    if cached is not None:
+        _jwks_last_refresh_mono[norm_domain] = time.monotonic()
+        return cached
+    return []
 
 
 async def _verify_request_cf_jwt(request: Request) -> tuple[tuple[str | None, str | None] | None, bool]:
