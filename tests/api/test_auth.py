@@ -329,6 +329,18 @@ def test_resolve_role_name_headers_and_jwt() -> None:
     assert ctx.name == 'stranger'
     assert ctx.authenticated is True
 
+    # 7b. Authenticated email identity must NOT escalate to Creator via spoofed X-User-Name matching allowlist
+    ctx = _resolve_role_cloudflare(
+        make_req(
+            {
+                'cf-access-authenticated-user-email': 'alice@example.com',
+                'x-user-name': 'creator@example.com',
+            }
+        )
+    )
+    assert ctx.role == Role.USER
+    assert ctx.email == 'alice@example.com'
+
     # 8. Unauthenticated request with no headers -> Guest
     ctx = _resolve_role_cloudflare(make_req({}))
     assert ctx.role == Role.GUEST
@@ -607,7 +619,8 @@ def test_cloudflare_jwks_verified_cookie_and_key_rotation(tmp_path: Path) -> Non
     )
     app = create_app(settings=settings)
     app.state.photo_provider = FakeImmichClient()
-    app.state.cf_jwks_http_client = httpx.AsyncClient(transport=httpx.MockTransport(_mock_certs_handler))
+    mock_http_client = httpx.AsyncClient(transport=httpx.MockTransport(_mock_certs_handler))
+    app.state.cf_jwks_http_client = mock_http_client
 
     now = int(time.time())
     try:
@@ -729,5 +742,109 @@ def test_cloudflare_jwks_verified_cookie_and_key_rotation(tmp_path: Path) -> Non
             resp = client.get('/play/api/auth/me')
             assert resp.json()['role'] == 'user'
             assert resp.json()['name'] == 'Rotated User'
+
+            # 8. With CF_TEAM_DOMAIN set, /api/* must fail closed when no JWT is present (ignore X-User-*/X-Forwarded-*)
+            client.cookies.clear()
+            spoof_no_jwt = client.get(
+                '/api/auth/me',
+                headers={
+                    'X-Forwarded-Email': 'owner@example.com',
+                    'X-User-Name': 'owner@example.com',
+                },
+            )
+            assert spoof_no_jwt.status_code == 200
+            assert spoof_no_jwt.json()['role'] == 'guest'
+            assert spoof_no_jwt.json()['authenticated'] is False
+
+            # 9. Valid User JWT without a name claim must ignore spoofed X-User-Name (no escalation or name spoof)
+            nameless_user_jwt = _sign_rs256_jwt(
+                {
+                    'iss': team_issuer,
+                    'aud': [aud_tag],
+                    'email': 'alice@example.com',
+                    'exp': now + 3600,
+                },
+                _RSA_KEY_PRIMARY,
+                kid='cf-key-1',
+            )
+            spoof_with_jwt = client.get(
+                '/api/auth/me',
+                headers={
+                    'Cf-Access-Jwt-Assertion': nameless_user_jwt,
+                    'X-User-Name': 'owner@example.com',
+                },
+            )
+            assert spoof_with_jwt.status_code == 200
+            assert spoof_with_jwt.json()['role'] == 'user'
+            assert spoof_with_jwt.json()['email'] == 'alice@example.com'
+            assert spoof_with_jwt.json()['name'] == 'Alice'
     finally:
+        import asyncio
+
+        asyncio.run(mock_http_client.aclose())
         clear_jwks_cache()
+
+
+def test_cloudflare_jwks_low_uptime_refresh_and_error_backoff(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Force-refresh must work when host monotonic uptime < 60s and back off after upstream failures."""
+    import asyncio
+
+    import httpx
+
+    from src.auth import service as auth_service
+
+    auth_service.clear_jwks_cache()
+    team_issuer = 'https://snapteam.cloudflareaccess.com'
+    active_keys = [_build_jwk(_RSA_KEY_PRIMARY, 'cf-key-1')]
+    fail_upstream = False
+    fetch_calls = 0
+    fake_now = 15.0  # Simulate freshly booted VM with < 60s monotonic uptime
+
+    monkeypatch.setattr(auth_service.time, 'monotonic', lambda: fake_now)
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        nonlocal fetch_calls
+        fetch_calls += 1
+        assert str(request.url) == f'{team_issuer}/cdn-cgi/access/certs'
+        if fail_upstream:
+            return httpx.Response(500, json={'error': 'upstream failure'})
+        return httpx.Response(200, json={'keys': active_keys})
+
+    async def _exercise() -> None:
+        nonlocal fake_now, fail_upstream
+        async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as http_client:
+            # 1. Initial cold fetch caches cf-key-1 at low monotonic clock (t=15.0s)
+            keys = await auth_service.fetch_cf_jwks(team_issuer, http_client=http_client)
+            assert [k['kid'] for k in keys] == ['cf-key-1']
+            assert fetch_calls == 1
+
+            # 2. Missing last-refresh entry must allow force_refresh even when monotonic() < 60s
+            auth_service._jwks_last_refresh_mono.clear()
+            active_keys.append(_build_jwk(_RSA_KEY_OTHER, 'cf-key-2'))
+            keys = await auth_service.fetch_cf_jwks(team_issuer, force_refresh=True, http_client=http_client)
+            assert [k['kid'] for k in keys] == ['cf-key-1', 'cf-key-2']
+            assert fetch_calls == 2
+
+            # 3. Within cooldown (t=20.0s, delta=5s < 60s), force_refresh returns cache without network call
+            fake_now = 20.0
+            keys = await auth_service.fetch_cf_jwks(team_issuer, force_refresh=True, http_client=http_client)
+            assert [k['kid'] for k in keys] == ['cf-key-1', 'cf-key-2']
+            assert fetch_calls == 2
+
+            # 4. After cooldown (t=85.0s), upstream HTTP 500 returns cached keys and arms failure backoff
+            fake_now = 85.0
+            fail_upstream = True
+            keys = await auth_service.fetch_cf_jwks(team_issuer, force_refresh=True, http_client=http_client)
+            assert [k['kid'] for k in keys] == ['cf-key-1', 'cf-key-2']
+            assert fetch_calls == 3
+
+            # 5. Immediate follow-up force_refresh (t=90.0s) must respect 60s failure backoff
+            fake_now = 90.0
+            keys = await auth_service.fetch_cf_jwks(team_issuer, force_refresh=True, http_client=http_client)
+            assert [k['kid'] for k in keys] == ['cf-key-1', 'cf-key-2']
+            assert fetch_calls == 3
+
+    try:
+        asyncio.run(_exercise())
+    finally:
+        auth_service.clear_jwks_cache()

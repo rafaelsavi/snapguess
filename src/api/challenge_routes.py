@@ -639,7 +639,7 @@ async def flag_challenge_asset(
     if not is_valid:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Unknown asset for this challenge')
 
-    reported_by = payload.reported_by or session['player_name']
+    reported_by = session['player_name']
     res = await asyncio.to_thread(
         metadata_store.flag_asset,
         payload.asset_id,
