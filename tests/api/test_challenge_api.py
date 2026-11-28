@@ -1184,6 +1184,7 @@ def test_play_media_scoped_and_flagging(tmp_path: Path) -> None:
     assert bad_tok_flag.status_code == 401
 
     # 6. Flag asset via challenge endpoint (/play/api/{token}/flag) with valid session token
+    #    Even if a spoofed reported_by is sent in payload, server enforces session['player_name'].
     flag_res = client.post(
         f'/play/api/{token}/flag',
         headers={'X-Player-Token': p_token},
@@ -1192,11 +1193,12 @@ def test_play_media_scoped_and_flagging(tmp_path: Path) -> None:
             'flag_coordinates': True,
             'flag_date': False,
             'other': 'GPS seems off by 50km',
-            'reported_by': 'MediaTester',
+            'reported_by': 'SpoofedReporter',
         },
     )
     assert flag_res.status_code == 200
     assert flag_res.json()['success'] is True
+    assert flag_res.json()['reported_by'] == 'MediaTester'
 
     # 7. Flag unknown asset via challenge endpoint -> 404
     flag_fail = client.post(
