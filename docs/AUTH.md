@@ -29,7 +29,7 @@ Access control is configured via environment variables:
 | `AUTH_MODE` | `disabled` | Set to `cloudflare` to enforce Zero Trust identity checks. Set to `disabled` for local single-player / trust-all setups. |
 | `CF_CREATOR_EMAILS` | `""` | Comma-separated list of emails or usernames granted the **Creator** role. All other authenticated visitors receive the **User** role. |
 | `CF_LOCK_PLAYER_NAME` | `false` | When `true`, challenge gameplay strictly enforces verified reverse proxy / Cloudflare Access display names, disabling custom player name inputs. |
-| `CF_TEAM_DOMAIN` | `""` | Cloudflare Access team name (e.g. `myteam`) or HTTPS origin (`https://myteam.cloudflareaccess.com`). Enables cryptographic RS256 JWKS signature verification via `/cdn-cgi/access/certs` for `Cf-Access-Jwt-Assertion` headers and `CF_Authorization` cookies. **Required** to authenticate `CF_Authorization` cookies on `/play/*` Bypass routes. |
+| `CF_TEAM_DOMAIN` | `""` | Cloudflare Access team name (e.g. `myteam`) or HTTPS origin (`https://myteam.cloudflareaccess.com`). Enables cryptographic RS256 JWKS signature verification via `/cdn-cgi/access/certs` for `Cf-Access-Jwt-Assertion` headers and `CF_Authorization` cookies, failing closed against unverified generic proxy headers (`X-User-*`, `X-Forwarded-*`). **Required** to authenticate `CF_Authorization` cookies on `/play/*` Bypass routes. |
 | `CF_AUD_TAG` | `""` | Optional comma-separated Cloudflare Access Application Audience (`aud`) tag(s) verified when `CF_TEAM_DOMAIN` is set. |
 | `ALLOW_DEV_AUTH` | `false` | Local development only: permits `?dev_email=` / `X-Dev-Email` identity simulation from loopback (`127.0.0.1` / `::1`). Must remain `false` in production behind local reverse proxies or tunnels. |
 
@@ -150,6 +150,8 @@ quiz.example.com {
     }
 
     reverse_proxy 127.0.0.1:8010 {
+        # When CF_TEAM_DOMAIN is configured, use Cf-Access-User-Name so generic X-User-* headers remain ignored
+        header_up Cf-Access-User-Name {upstream_player_name}
         header_up X-User-Name {upstream_player_name}
     }
 }

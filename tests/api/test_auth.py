@@ -329,6 +329,18 @@ def test_resolve_role_name_headers_and_jwt() -> None:
     assert ctx.name == 'stranger'
     assert ctx.authenticated is True
 
+    # 7b. Authenticated email identity must NOT escalate to Creator via spoofed X-User-Name matching allowlist
+    ctx = _resolve_role_cloudflare(
+        make_req(
+            {
+                'cf-access-authenticated-user-email': 'alice@example.com',
+                'x-user-name': 'creator@example.com',
+            }
+        )
+    )
+    assert ctx.role == Role.USER
+    assert ctx.email == 'alice@example.com'
+
     # 8. Unauthenticated request with no headers -> Guest
     ctx = _resolve_role_cloudflare(make_req({}))
     assert ctx.role == Role.GUEST
@@ -730,6 +742,42 @@ def test_cloudflare_jwks_verified_cookie_and_key_rotation(tmp_path: Path) -> Non
             resp = client.get('/play/api/auth/me')
             assert resp.json()['role'] == 'user'
             assert resp.json()['name'] == 'Rotated User'
+
+            # 8. With CF_TEAM_DOMAIN set, /api/* must fail closed when no JWT is present (ignore X-User-*/X-Forwarded-*)
+            client.cookies.clear()
+            spoof_no_jwt = client.get(
+                '/api/auth/me',
+                headers={
+                    'X-Forwarded-Email': 'owner@example.com',
+                    'X-User-Name': 'owner@example.com',
+                },
+            )
+            assert spoof_no_jwt.status_code == 200
+            assert spoof_no_jwt.json()['role'] == 'guest'
+            assert spoof_no_jwt.json()['authenticated'] is False
+
+            # 9. Valid User JWT without a name claim must ignore spoofed X-User-Name (no escalation or name spoof)
+            nameless_user_jwt = _sign_rs256_jwt(
+                {
+                    'iss': team_issuer,
+                    'aud': [aud_tag],
+                    'email': 'alice@example.com',
+                    'exp': now + 3600,
+                },
+                _RSA_KEY_PRIMARY,
+                kid='cf-key-1',
+            )
+            spoof_with_jwt = client.get(
+                '/api/auth/me',
+                headers={
+                    'Cf-Access-Jwt-Assertion': nameless_user_jwt,
+                    'X-User-Name': 'owner@example.com',
+                },
+            )
+            assert spoof_with_jwt.status_code == 200
+            assert spoof_with_jwt.json()['role'] == 'user'
+            assert spoof_with_jwt.json()['email'] == 'alice@example.com'
+            assert spoof_with_jwt.json()['name'] == 'Alice'
     finally:
         import asyncio
 

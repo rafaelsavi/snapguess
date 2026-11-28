@@ -290,19 +290,19 @@ async def fetch_cf_jwks(
     return []
 
 
-async def _verify_request_cf_jwt(request: Request) -> tuple[tuple[str | None, str | None] | None, bool]:
+async def _verify_request_cf_jwt(request: Request) -> tuple[str | None, str | None] | None:
     """Verify incoming Cloudflare JWT header or cookie when ``settings.cf_team_domain`` is configured.
 
-    Returns ``(verified_identity_or_none, jwt_present)``.
+    Returns ``(name, email)`` when verified, or ``None`` otherwise.
     """
     settings = request.app.state.settings
     team_domain = getattr(settings, 'cf_team_domain', '')
     if not team_domain:
-        return None, False
+        return None
 
     jwt_token = request.headers.get(_CF_JWT_HEADER) or request.cookies.get(_CF_AUTH_COOKIE)
     if not jwt_token or not jwt_token.strip():
-        return None, False
+        return None
 
     http_client: httpx.AsyncClient | None = getattr(request.app.state, 'cf_jwks_http_client', None)
     keys = await fetch_cf_jwks(team_domain, force_refresh=False, http_client=http_client)
@@ -319,20 +319,18 @@ async def _verify_request_cf_jwt(request: Request) -> tuple[tuple[str | None, st
         except Exception:
             pass
 
-    verified = verify_cf_jwt_with_keys(
+    return verify_cf_jwt_with_keys(
         jwt_token,
         keys,
         expected_issuer=team_domain,
         expected_auds=aud_tags,
     )
-    return verified, True
 
 
 def _resolve_role_cloudflare(
     request: Request,
     *,
     verified_jwt_identity: tuple[str | None, str | None] | None = None,
-    jwt_present: bool = False,
 ) -> AuthContext:
     """Resolve role and identity from Cloudflare Access headers, verified JWTs, or reverse proxies.
 
@@ -352,25 +350,16 @@ def _resolve_role_cloudflare(
     raw_name: str | None = None
 
     if team_domain:
+        # When CF_TEAM_DOMAIN is configured, fail closed: require a cryptographically verified Cloudflare JWT.
         if verified_jwt_identity is not None:
             jwt_name, jwt_email = verified_jwt_identity
             raw_name = jwt_name
             raw_email = jwt_email
             if not raw_name and not is_play_route:
-                for hdr in _CF_NAME_HEADERS:
+                for hdr in _CF_STRICT_EDGE_NAME_HEADERS:
                     if (val := request.headers.get(hdr)) and val.strip():
                         raw_name = val.strip()
                         break
-        elif not jwt_present and not is_play_route:
-            # Allow trusted non-Cloudflare reverse-proxy headers on protected /api/* routes when no JWT was sent
-            for hdr in _CF_EMAIL_HEADERS:
-                if (val := request.headers.get(hdr)) and val.strip():
-                    raw_email = val.strip()
-                    break
-            for hdr in _CF_NAME_HEADERS:
-                if (val := request.headers.get(hdr)) and val.strip():
-                    raw_name = val.strip()
-                    break
     else:
         if is_play_route:
             # On public /play/* routes without CF_TEAM_DOMAIN JWKS verification:
@@ -422,10 +411,12 @@ def _resolve_role_cloudflare(
     else:
         name = None
 
+    # Match Creator allowlist strictly by email when an email identity is present;
+    # fall back to username matching only for email-less reverse-proxy auth (e.g. Caddy basicauth).
     identifiers: set[str] = set()
     if email:
         identifiers.add(email)
-    if name:
+    elif name:
         identifiers.add(name.lower())
 
     if identifiers & settings.cf_creator_emails:
@@ -448,11 +439,10 @@ async def get_current_auth(request: Request) -> AuthContext:
         return _resolve_role_disabled(settings)
 
     if mode == 'cloudflare':
-        verified_jwt, jwt_present = await _verify_request_cf_jwt(request)
+        verified_jwt = await _verify_request_cf_jwt(request)
         return _resolve_role_cloudflare(
             request,
             verified_jwt_identity=verified_jwt,
-            jwt_present=jwt_present,
         )
 
     logger.warning('Unknown AUTH_MODE %r, falling back to disabled (Creator for all)', mode)
