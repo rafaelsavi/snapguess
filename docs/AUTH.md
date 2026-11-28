@@ -27,9 +27,9 @@ Access control is configured via environment variables:
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `AUTH_MODE` | `disabled` | Set to `cloudflare` to enforce Zero Trust identity checks. Set to `disabled` for local single-player / trust-all setups. |
-| `CF_CREATOR_EMAILS` | `""` | Comma-separated list of emails or usernames granted the **Creator** role. All other authenticated visitors receive the **User** role. |
-| `CF_LOCK_PLAYER_NAME` | `false` | When `true`, challenge gameplay strictly enforces verified reverse proxy / Cloudflare Access display names, disabling custom player name inputs. |
-| `CF_TEAM_DOMAIN` | `""` | Cloudflare Access team name (e.g. `myteam`) or HTTPS origin (`https://myteam.cloudflareaccess.com`). Enables cryptographic RS256 JWKS signature verification via `/cdn-cgi/access/certs` for `Cf-Access-Jwt-Assertion` headers and `CF_Authorization` cookies, failing closed against unverified generic proxy headers (`X-User-*`, `X-Forwarded-*`). **Required** to authenticate `CF_Authorization` cookies on `/play/*` Bypass routes. |
+| `CF_CREATOR_EMAILS` | `""` | Comma-separated list of emails (or usernames for email-less proxies like Caddy `basicauth`) granted the **Creator** role. When an email identity is present, matching is strict by email only. All other authenticated visitors receive the **User** role. |
+| `CF_LOCK_PLAYER_NAME` | `false` | When `true`, challenge gameplay strictly enforces verified reverse proxy / Cloudflare Access display names, disabling custom player name inputs (`CF_TEAM_DOMAIN` is required for locked names on `/play/*` Bypass routes). |
+| `CF_TEAM_DOMAIN` | `""` | Cloudflare Access team name (e.g. `myteam`) or HTTPS origin (`https://myteam.cloudflareaccess.com`). Enables cryptographic RS256 JWKS signature verification via `/cdn-cgi/access/certs` for `Cf-Access-Jwt-Assertion` headers and `CF_Authorization` cookies. Fails closed against generic proxy headers (`X-User-*`, `X-Forwarded-*`) and requires container outbound HTTPS egress to `https://<team>.cloudflareaccess.com/cdn-cgi/access/certs` (returns **Guest** if unreachable). **Required** to authenticate logged-in users on `/play/*` Bypass routes. |
 | `CF_AUD_TAG` | `""` | Optional comma-separated Cloudflare Access Application Audience (`aud`) tag(s) verified when `CF_TEAM_DOMAIN` is set. |
 | `ALLOW_DEV_AUTH` | `false` | Local development only: permits `?dev_email=` / `X-Dev-Email` identity simulation from loopback (`127.0.0.1` / `::1`). Must remain `false` in production behind local reverse proxies or tunnels. |
 
@@ -45,10 +45,11 @@ When `AUTH_MODE` is unset or set to `disabled`:
 
 When `AUTH_MODE=cloudflare`:
 
-- Every incoming request must provide identity headers from an upstream reverse proxy or Cloudflare Access.
-- Email or username matching against `CF_CREATOR_EMAILS` assigns the **Creator** role.
+- Every incoming request must provide a verified Cloudflare JWT (when `CF_TEAM_DOMAIN` is set) or trusted identity headers from an upstream reverse proxy or Cloudflare Access.
+- When an email identity is present, `CF_CREATOR_EMAILS` matches **only by email**; username matching applies only to email-less proxies (such as Caddy `basicauth`). Matched callers receive the **Creator** role.
 - All other authenticated visitors automatically receive the **User** role.
-- If no identity headers are present, the request defaults to an unauthenticated **Guest**.
+- When `CF_TEAM_DOMAIN` is configured, SnapGuess **fails closed** to **Guest** if no valid JWT is presented, signature/claims fail, or `/cdn-cgi/access/certs` is unreachable via outbound HTTPS; generic `X-User-*` / `X-Forwarded-*` headers are never trusted and JWT `name` claims take precedence over header fallbacks.
+- If no trusted identity is present, the request defaults to an unauthenticated **Guest**.
 
 ### Player Name Auto-Defaulting & Identity Locking
 
@@ -70,40 +71,47 @@ SnapGuess determines the active player's display name and email address using a 
 
 ```mermaid
 flowchart TD
-    Req([Incoming HTTP Request]) --> CheckDev{Loopback Dev Hook?}
-    CheckDev -- Yes --> DevParams[Read ?dev_email & ?dev_name]
-    CheckDev -- No --> CheckNameHeaders{Custom Name Headers Present?<br/>X-User-Name, X-Forwarded-Preferred-Username,<br/>X-Forwarded-User, Cf-Access-User-Name}
-    DevParams --> Done([Assign Identity Context])
-    CheckNameHeaders -- Yes --> UseCustomName[Set Player Display Name]
-    CheckNameHeaders -- No --> CheckJWT{Cf-Access-Jwt-Assertion Present?}
-    UseCustomName --> CheckEmail[Resolve Email Address]
-    CheckJWT -- Yes --> DecodeJWT[Decode JWT Claims & oidc_fields]
-    CheckJWT -- No --> CheckEmailHeaders[Read Cf-Access-Authenticated-User-Email / X-Forwarded-Email]
-    DecodeJWT --> ExtractName[Extract Name from JWT claims / oidc_fields]
-    ExtractName --> CheckEmail
-    CheckEmailHeaders --> CheckEmail
-    CheckEmail --> FinalName{Name Resolved?}
-    FinalName -- Yes --> MatchRole[Evaluate Role Allowlist]
-    FinalName -- No --> FallbackEmailPrefix[Derive Name from Email Username Prefix]
-    FallbackEmailPrefix --> MatchRole
-    MatchRole --> Done
+    Req(["Incoming HTTP Request"]) --> HasDomain{"CF_TEAM_DOMAIN configured?"}
+
+    HasDomain -- "Yes" --> VerifyJWT["Verify Cf-Access-Jwt-Assertion or CF_Authorization via JWKS"]
+    VerifyJWT --> ValidJWT{"Signature & claims valid?"}
+    ValidJWT -- "No / Certs Unreachable" --> CheckDev
+    ValidJWT -- "Yes" --> UseJWTIdentity["Use JWT email & JWT name (fallback on /api/*: Cf-Access-*-Name)"]
+    UseJWTIdentity --> CheckDev
+
+    HasDomain -- "No" --> RouteType{"Route path /play/*?"}
+    RouteType -- "Yes (Public Bypass)" --> EdgeOnly["Read only Cf-Access-Authenticated-User-Email + Cf-Access-*-Name (ignore cookies & X-User-*/X-Forwarded-*)"]
+    RouteType -- "No (/api/* Protected)" --> ProxyHeaders["Read Proxy Email & Name headers + Cf-Access-Jwt-Assertion header (ignore cookies)"]
+    EdgeOnly --> CheckDev
+    ProxyHeaders --> CheckDev
+
+    CheckDev{"Still missing field AND ALLOW_DEV_AUTH=true AND loopback?"}
+    CheckDev -- "Yes" --> FillDev["Fill missing email/name from X-Dev-* or ?dev_*"]
+    CheckDev -- "No" --> AnyId{"Email or name resolved?"}
+    FillDev --> AnyId
+
+    AnyId -- "No" --> Guest(["Assign Role: Guest"])
+    AnyId -- "Yes" --> FinalName["Derive display name (fallback: capitalized email prefix)"]
+    FinalName --> RoleMatch{"Email in CF_CREATOR_EMAILS (or username if no email)?"}
+    RoleMatch -- "Yes" --> Creator(["Assign Role: Creator"])
+    RoleMatch -- "No" --> User(["Assign Role: User"])
 ```
 
-### Claim & Header Priority Table
+### Claim & Header Priority Rules
 
-1. **Direct Custom Name Headers**:
-   - `X-User-Name`
-   - `X-Forwarded-Preferred-Username`
-   - `X-Forwarded-User`
-   - `Cf-Access-User-Name`
-2. **Cloudflare Access JWT Assertion (`Cf-Access-Jwt-Assertion` Header or `CF_Authorization` Cookie)**:
-   - Root payload claims: `name`, `preferred_username`, `user_name`, `nickname`, `display_name`
-   - Nested claim objects: `oidc_fields`, `identity`, `identity.oidc_fields`, `custom`, `custom_claims`, `user_identity`
-   - Split names: `given_name` + `family_name`
-   - *Bypass Route Support (`CF_TEAM_DOMAIN` Required)*: When `/play/*` is configured with a Cloudflare Access `Bypass` policy so anonymous guests can join via invite links without logging in, Cloudflare omits `Cf-Access-*` request headers on `/play/*` requests. When `CF_TEAM_DOMAIN` (and optionally `CF_AUD_TAG`) is configured, SnapGuess cryptographically verifies the browser's `CF_Authorization` session cookie against Cloudflare's `/cdn-cgi/access/certs` RSA public keys so authenticated **Users** and **Creators** preserve their verified identity and role on `/play/*` routes. Without `CF_TEAM_DOMAIN`, unverified cookies and generic proxy headers on `/play/*` are never trusted and resolve to **Guest**.
-3. **Email Fallback**:
-   - `Cf-Access-Authenticated-User-Email` or `X-Forwarded-Email`
-   - If no explicit name was located in headers or JWT claims, the application formats the username portion before the `@` symbol (e.g. `player.one@example.com` → `player.one`).
+1. **With `CF_TEAM_DOMAIN` Configured (Recommended Fail-Closed Mode)**:
+   - Reads `Cf-Access-Jwt-Assertion` header first, otherwise `CF_Authorization` cookie, and cryptographically verifies RS256 signatures against `https://<team>.cloudflareaccess.com/cdn-cgi/access/certs` (along with `iss`, `exp`, `nbf`, and optional `CF_AUD_TAG`).
+   - JWT `name` claims (`name`, `preferred_username`, `user_name`, `nickname`, `display_name`, nested `oidc_fields` / `identity` / `custom` / `custom_claims` / `user_identity`, or `given_name` + `family_name`) take priority.
+   - If a verified JWT has no `name` claim on non-`/play/*` routes, only strict Cloudflare headers (`Cf-Access-Authenticated-User-Name`, `Cf-Access-User-Name`) are checked as a fallback.
+   - Generic reverse-proxy headers (`X-User-*`, `X-Auth-*`, `X-Forwarded-*`, `Remote-User`) are **ignored** on all routes. Missing/invalid JWTs or unreachable certs fail closed to **Guest**.
+2. **Without `CF_TEAM_DOMAIN`**:
+   - **Public `/play/*` Bypass Routes**: Ignores `CF_Authorization` cookies, unverified JWTs, and all generic `X-User-*` / `X-Forwarded-*` headers; honors only `Cf-Access-Authenticated-User-Email` paired with `Cf-Access-Authenticated-User-Name` or `Cf-Access-User-Name`. Logged-in users visiting Bypass links without `CF_TEAM_DOMAIN` appear as **Guest**.
+   - **Protected `/api/*` Routes**: Reads reverse-proxy email headers (`Cf-Access-Authenticated-User-Email`, `X-Auth-Email`, `X-User-Email`, `X-Forwarded-Email`) and name headers (`Cf-Access-Authenticated-User-Name`, `Cf-Access-User-Name`, `X-User-Name`, `X-Auth-Name`, `X-Forwarded-User-Name`, `X-Forwarded-User`, `Remote-User`), then fills missing fields from an unverified `Cf-Access-Jwt-Assertion` header (never from cookies).
+3. **Optional Loopback Dev Override (`ALLOW_DEV_AUTH=true`)**:
+   - Only when `ALLOW_DEV_AUTH=true` AND the client IP is loopback (`127.0.0.1`, `localhost`, `::1`), fills any still-missing email/name from `X-Dev-Email` / `?dev_email=` and `X-Dev-Name` / `?dev_name=`.
+4. **Display Name & Role Assignment**:
+   - If no explicit display name is resolved, formats the local part before `@` in the email (e.g. `player.one@example.com` -> `Player.one`).
+   - When an email identity is present, `CF_CREATOR_EMAILS` matches **strictly by lowercase email**; display-name/username allowlist matching is evaluated only when no email is present.
 
 ---
 
