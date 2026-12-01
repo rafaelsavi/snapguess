@@ -246,8 +246,16 @@ export async function submitAnswer(fromTimeout = false) {
     const question = state.currentQuestion;
     const playerName = question ? question.player_name : null;
     const totalSec = state.timerTotalSeconds || 0;
-    const remainingSec = state.timerRemainingSeconds || 0;
-    const elapsedSec = isTimedOut ? totalSec : Math.max(0, totalSec - remainingSec);
+    const remainingSec =
+      state.timerEndTimeMs && !isTimedOut
+        ? Math.max(0, (state.timerEndTimeMs - Date.now()) / 1000)
+        : (state.timerRemainingSeconds || 0);
+    const untimedSec = state.questionStartTimeMs
+      ? Math.max(0.1, (Date.now() - state.questionStartTimeMs) / 1000)
+      : 0.1;
+    const elapsedSec = isTimedOut
+      ? totalSec
+      : Math.round(Math.max(0.1, totalSec > 0 ? totalSec - remainingSec : untimedSec) * 100) / 100;
 
     if (playerName && totalSec > 0) {
       if (!state.playerStats[playerName]) {

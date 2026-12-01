@@ -269,31 +269,33 @@ function renderRevealSummary(reveal, skipEffects = false) {
     const isPerfectRound = maxRoundPoints > 0 && result.round_score === maxRoundPoints;
     const isPerfectPlayer = isPerfectLocation || isPerfectDate || isPerfectRound;
 
-    if (isPerfectPlayer) {
-      state.perfectCounts[result.player_name] = (state.perfectCounts[result.player_name] || 0) + 1;
-    }
+    if (!skipEffects) {
+      if (isPerfectPlayer) {
+        state.perfectCounts[result.player_name] = (state.perfectCounts[result.player_name] || 0) + 1;
+      }
 
-    if (!state.playerStats[result.player_name]) {
-      state.playerStats[result.player_name] = {
-        totalDistanceKm: 0, distanceCount: 0,
-        totalDateDiffDays: 0, dateCount: 0,
-        perfectLocationCount: 0, perfectDateCount: 0,
-        perfectRounds: 0, timedOutCount: 0, fastRoundCount: 0, totalDurationSec: 0,
-      };
+      if (!state.playerStats[result.player_name]) {
+        state.playerStats[result.player_name] = {
+          totalDistanceKm: 0, distanceCount: 0,
+          totalDateDiffDays: 0, dateCount: 0,
+          perfectLocationCount: 0, perfectDateCount: 0,
+          perfectRounds: 0, timedOutCount: 0, fastRoundCount: 0, totalDurationSec: 0,
+        };
+      }
+      const ps = state.playerStats[result.player_name];
+      if (p.distance_km !== null && p.distance_km !== undefined) {
+        ps.totalDistanceKm += p.distance_km;
+        ps.distanceCount += 1;
+      }
+      if (p.date_diff_days !== null && p.date_diff_days !== undefined) {
+        ps.totalDateDiffDays += p.date_diff_days;
+        ps.dateCount += 1;
+      }
+      if (isPerfectLocation) ps.perfectLocationCount += 1;
+      if (isPerfectDate) ps.perfectDateCount += 1;
+      if (isPerfectPlayer) ps.perfectRounds += 1;
+      if (result.timed_out) ps.timedOutCount += 1;
     }
-    const ps = state.playerStats[result.player_name];
-    if (p.distance_km !== null && p.distance_km !== undefined) {
-      ps.totalDistanceKm += p.distance_km;
-      ps.distanceCount += 1;
-    }
-    if (p.date_diff_days !== null && p.date_diff_days !== undefined) {
-      ps.totalDateDiffDays += p.date_diff_days;
-      ps.dateCount += 1;
-    }
-    if (isPerfectLocation) ps.perfectLocationCount += 1;
-    if (isPerfectDate) ps.perfectDateCount += 1;
-    if (isPerfectPlayer) ps.perfectRounds += 1;
-    if (result.timed_out) ps.timedOutCount += 1;
   });
 
   const table = el.revealTable || document.getElementById("reveal-table");

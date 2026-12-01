@@ -793,6 +793,20 @@ export const unshuffleMode = {
       });
 
       playerAccuracy[pRes.player_name] = { correctPins, correctRanks };
+
+      if (!skipEffects) {
+        if (!state.playerStats[pRes.player_name]) {
+          state.playerStats[pRes.player_name] = {
+            totalDistanceKm: 0, distanceCount: 0,
+            totalDateDiffDays: 0, dateCount: 0,
+            perfectLocationCount: 0, perfectDateCount: 0,
+            perfectRounds: 0, timedOutCount: 0, fastRoundCount: 0, totalDurationSec: 0,
+          };
+        }
+        if (pRes.timed_out) {
+          state.playerStats[pRes.player_name].timedOutCount += 1;
+        }
+      }
     });
 
     // --- SECTION 1: ROUND STAGE (PHOTO TABS & MAP SPLIT) ---

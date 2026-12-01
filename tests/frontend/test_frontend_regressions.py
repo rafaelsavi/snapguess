@@ -1447,13 +1447,15 @@ def test_format_month_error_derives_year_month_diff() -> None:
 
 
 def test_summary_build_player_stats_supports_batch_modes_and_correct_flags() -> None:
-    """Verify that summary.js evaluates perfect rounds across batch guesses using correctness flags."""
+    """Verify challenge summary delegates player stats to buildAwardStats, supporting batch correctness flags."""
     summary_js = (JS_DIR / 'modules' / 'challenge' / 'summary.js').read_text(encoding='utf-8')
+    awards_js = (JS_DIR / 'modules' / 'summary' / 'awards.js').read_text(encoding='utf-8')
 
-    assert 'ash?.is_correct_location ||' in summary_js
-    assert 'ash?.is_correct_date_order ||' in summary_js
-    assert 'const playerRoundGuesses = new Map();' in summary_js
-    assert 'allLocPerfect && allDatePerfect && (isLocationEnabled || isDateEnabled)' in summary_js
+    assert 'return buildAwardStats(' in summary_js
+    assert 'ash?.is_correct_location ||' in awards_js
+    assert 'ash?.is_correct_date_order ||' in awards_js
+    assert 'const playerRoundGuesses = new Map();' in awards_js
+    assert 'allLocPerfect && allDatePerfect && (hasLoc || hasDate)' in awards_js
 
 
 def test_challenge_title_auto_generation_truncation() -> None:
@@ -3327,3 +3329,25 @@ def test_timeout_continue_and_untouched_goal_partial_credit_guards() -> None:
     # 3. Pinpoint & Unshuffle only submit date/timeline on timeout when explicitly interacted with
     assert '(!isTimedOut || state.dateGuessDirty)' in pinpoint_js
     assert '(!isTimedOut || state.unshuffleState?.timelineDirty)' in unshuffle_js
+
+
+def test_deterministic_award_stats_reconstruction_and_speed_demon_rules() -> None:
+    """Verify awards.js reconstructs deterministic stats for summaries & replays and enforces Speed Demon rules."""
+    awards_js = (JS_DIR / 'modules' / 'summary' / 'awards.js').read_text(encoding='utf-8')
+    summary_js = (JS_DIR / 'modules' / 'screens' / 'summary.js').read_text(encoding='utf-8')
+    ch_summary_js = (JS_DIR / 'modules' / 'challenge' / 'summary.js').read_text(encoding='utf-8')
+    unshuffle_js = (JS_DIR / 'modules' / 'modes' / 'unshuffle.js').read_text(encoding='utf-8')
+    timer_js = (JS_DIR / 'modules' / 'timer.js').read_text(encoding='utf-8')
+
+    # 1. Shared buildAwardStats helper used by both unified summary/replay and challenge summary
+    assert 'export function buildAwardStats(' in awards_js
+    assert 'parseRoundDurationSeconds(' in awards_js
+    assert 'roundDurationSec / 2' in awards_js
+    assert 'roundLength === "unlimited"' in awards_js
+    assert 'buildAwardStats(' in summary_js
+    assert 'buildAwardStats(' in ch_summary_js
+    assert 'time_taken_seconds <= 30' not in ch_summary_js
+
+    # 2. Unshuffle increments timedOutCount and timer resets timerTotalSeconds in unlimited mode
+    assert 'state.playerStats[pRes.player_name].timedOutCount += 1' in unshuffle_js
+    assert 'state.timerTotalSeconds = 0;' in timer_js

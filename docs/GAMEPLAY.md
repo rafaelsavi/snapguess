@@ -177,6 +177,6 @@ See how players have done across completed games:
 - **Performance Awards**: Earned at the end of matches for exceptional play:
   - 🎯 **Sniper**: Most perfect location guesses (<100m).
   - ⏳ **Time Traveler**: Most perfect date guesses (exact month & year).
-  - ⚡ **Speed Demon**: Fastest average response time with zero timeouts.
+  - ⚡ **Speed Demon**: Most fast rounds (answered within ≤ 50% of the round timer) with zero timeouts in timed games.
   - Full award criteria are detailed in [AWARDS.md](AWARDS.md).
 - **Leaderboard**: Compare results from local games and challenges on the home page.

@@ -21,7 +21,7 @@ import {
 } from "../formatters.js";
 import { t, formatDate } from "../i18n.js";
 import { renderPodium } from "../summary/podium.js";
-import { renderAwards } from "../summary/awards.js";
+import { renderAwards, buildAwardStats } from "../summary/awards.js";
 import { renderSummaryTable, flashUpdatedSummaryRows } from "../summary/table.js";
 import { showMatchSummaryByMatchId } from "../screens/summary.js";
 import { navigate } from "../router.js";
@@ -377,9 +377,10 @@ export const challengeSummary = {
           renderAwards(
             {
               game_mode: data.game_mode,
-              location_mode: challengeSession.challengeData?.location_mode !== false,
-              date_mode: challengeSession.challengeData?.date_mode !== false,
-              players: data.leaderboard,
+              round_length: data.round_length || challengeSession.challengeData?.round_length,
+              location_mode: challengeSession.challengeData?.location_mode !== false && data.location_mode !== false,
+              date_mode: challengeSession.challengeData?.date_mode !== false && data.date_mode !== false,
+              players: finishedPlayers,
             },
             playerStats,
             summaryWinner,
@@ -392,6 +393,7 @@ export const challengeSummary = {
       }
     } else if (isSettled) {
       const podiumEl = document.getElementById("grand-reveal-podium");
+      const summaryWinner = document.getElementById("summary-winner");
       if (podiumEl && updatedPlayers.length > 0) {
         const qualifiedWinners = finishedPlayers.filter((p) => p.is_winner && (p.total_score || 0) > 0).map((p) => p.player_name);
         const topScorer = finishedPlayers[0]?.total_score > 0 ? finishedPlayers[0].player_name : null;
@@ -404,6 +406,21 @@ export const challengeSummary = {
           },
           podiumEl
         );
+        if (summaryWinner) {
+          const playerStats = this.buildPlayerStats(data);
+          renderAwards(
+            {
+              game_mode: data.game_mode,
+              round_length: data.round_length || challengeSession.challengeData?.round_length,
+              location_mode: challengeSession.challengeData?.location_mode !== false && data.location_mode !== false,
+              date_mode: challengeSession.challengeData?.date_mode !== false && data.date_mode !== false,
+              players: finishedPlayers,
+            },
+            playerStats,
+            summaryWinner,
+            podiumEl
+          );
+        }
       }
     }
 
@@ -432,7 +449,11 @@ export const challengeSummary = {
         players: data.leaderboard,
         is_settled: isSettled,
       };
-      renderSummaryTable(summaryObj, state.perfectCounts, {
+      const liveStats = this.buildPlayerStats(data);
+      const livePerfectCounts = Object.fromEntries(
+        Object.entries(liveStats).map(([name, st]) => [name, st.perfectRounds || 0])
+      );
+      renderSummaryTable(summaryObj, livePerfectCounts, {
         currentSessionPlayerName: challengeSession.sessionPlayerName,
       });
 
@@ -739,94 +760,20 @@ export const challengeSummary = {
    * @returns {Record<string, object>}
    */
   buildPlayerStats(leaderboardData) {
-    const stats = {};
-
-    (leaderboardData.leaderboard || []).forEach((p) => {
-      stats[p.player_name] = {
-        totalDistanceKm: 0,
-        distanceCount: 0,
-        totalDateDiffDays: 0,
-        dateCount: 0,
-        perfectLocationCount: 0,
-        perfectDateCount: 0,
-        perfectRounds: 0,
-        timedOutCount: 0,
-        fastRoundCount: 0,
-        totalDurationSec: p.total_time_seconds || 0,
-      };
-    });
-
-    const isLocationEnabled =
-      challengeSession.challengeData?.location_mode !== false && leaderboardData?.location_mode !== false;
-    const isDateEnabled =
-      challengeSession.challengeData?.date_mode !== false && leaderboardData?.date_mode !== false;
-
-    const playerRoundGuesses = new Map();
-    const seenPlayerRounds = new Set();
-
-    (leaderboardData.round_guesses || []).forEach((g) => {
-      const pStats = stats[g.player_name];
-      if (!pStats) return;
-
-      const pp = g.pinpoint;
-      const ash = g.unshuffle;
-
-      const isLocPerfect = Boolean(
-        ash?.is_correct_location ||
-        (pp?.distance_km !== null && pp?.distance_km !== undefined && (pp.distance_km < 1 || g.location_points === 100))
-      );
-      const isDatePerfect = Boolean(
-        ash?.is_correct_date_order ||
-        (pp?.date_diff_days !== null && pp?.date_diff_days !== undefined && (pp.date_diff_days === 0 || g.date_points === 100))
-      );
-
-      if (pp?.distance_km != null) {
-        pStats.totalDistanceKm += pp.distance_km;
-        pStats.distanceCount++;
-        if (isLocPerfect) {
-          pStats.perfectLocationCount++;
-        }
-      } else if (ash && isLocPerfect) {
-        pStats.perfectLocationCount++;
-      }
-
-      if (pp?.date_diff_days != null) {
-        pStats.totalDateDiffDays += pp.date_diff_days;
-        pStats.dateCount++;
-        if (isDatePerfect) {
-          pStats.perfectDateCount++;
-        }
-      } else if (ash && isDatePerfect) {
-        pStats.perfectDateCount++;
-      }
-
-      const roundKey = `${g.player_name}_${g.round_index}`;
-      if (!playerRoundGuesses.has(roundKey)) {
-        playerRoundGuesses.set(roundKey, []);
-      }
-      playerRoundGuesses.get(roundKey).push({ g, isLocPerfect, isDatePerfect });
-
-      if (!seenPlayerRounds.has(roundKey)) {
-        seenPlayerRounds.add(roundKey);
-        if (g.time_taken_seconds > 0 && g.time_taken_seconds <= 30) {
-          pStats.fastRoundCount++;
-        }
-      }
-    });
-
-    playerRoundGuesses.forEach((items) => {
-      const playerName = items[0].g.player_name;
-      const pStats = stats[playerName];
-      if (!pStats) return;
-
-      const allLocPerfect = !isLocationEnabled || items.every((i) => i.isLocPerfect);
-      const allDatePerfect = !isDateEnabled || items.every((i) => i.isDatePerfect);
-
-      if (allLocPerfect && allDatePerfect && (isLocationEnabled || isDateEnabled)) {
-        pStats.perfectRounds++;
-      }
-    });
-
-    return stats;
+    return buildAwardStats(
+      {
+        is_challenge: true,
+        play_mode: "challenge",
+        game_mode: leaderboardData?.game_mode || challengeSession.challengeData?.game_mode || "pinpoint",
+        round_length: leaderboardData?.round_length || challengeSession.challengeData?.round_length || null,
+        total_rounds: leaderboardData?.total_rounds || challengeSession.totalRounds || 1,
+        location_mode:
+          challengeSession.challengeData?.location_mode !== false && leaderboardData?.location_mode !== false,
+        date_mode:
+          challengeSession.challengeData?.date_mode !== false && leaderboardData?.date_mode !== false,
+        players: leaderboardData?.leaderboard || [],
+      },
+      { challengeData: leaderboardData }
+    );
   },
 };
