@@ -3307,3 +3307,23 @@ def test_reported_ui_hides_immich_links_and_decodes_ids_in_local_mode() -> None:
     assert 'export function formatReportedAssetId(assetId)' in reported_js
     assert 'state.photoProvider !== "local"' in reported_js
     assert 'new TextDecoder("utf-8"' in reported_js
+
+
+def test_timeout_continue_and_untouched_goal_partial_credit_guards() -> None:
+    """Verify Continue button & shortcut forward state.timedOut and untouched goals omit guesses on timeout."""
+    app_js = (JS_DIR / 'app.js').read_text(encoding='utf-8')
+    game_js = (JS_DIR / 'modules' / 'screens' / 'game.js').read_text(encoding='utf-8')
+    pinpoint_js = (JS_DIR / 'modules' / 'modes' / 'pinpoint.js').read_text(encoding='utf-8')
+    unshuffle_js = (JS_DIR / 'modules' / 'modes' / 'unshuffle.js').read_text(encoding='utf-8')
+
+    # 1. app.js forwards Boolean(state.timedOut) on both click and keyboard shortcut
+    assert 'submitAnswer(false)' not in app_js
+    assert 'challenge.submitAnswer(false)' not in app_js
+    assert 'const isTimedOut = Boolean(state.timedOut);' in app_js
+
+    # 2. game.js coerces Boolean(fromTimeout || state.timedOut) as defense in depth
+    assert 'const isTimedOut = Boolean(fromTimeout || state.timedOut);' in game_js
+
+    # 3. Pinpoint & Unshuffle only submit date/timeline on timeout when explicitly interacted with
+    assert '(!isTimedOut || state.dateGuessDirty)' in pinpoint_js
+    assert '(!isTimedOut || state.unshuffleState?.timelineDirty)' in unshuffle_js

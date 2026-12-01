@@ -147,11 +147,13 @@ async def test_countdown_timer_tick_and_timeout_zero_crossing(page: Page) -> Non
     # Click Continue to advance to Reveal
     await submit_btn.click()
 
-    # Verify reveal screen shows 0 points / timeout
+    # Verify reveal screen shows 0 points, no guessed date ("-"), and records timed_out=true
     await expect(page.locator('#reveal-ui')).to_be_visible()
     reveal_table = page.locator('#reveal-table')
     await expect(reveal_table).to_be_visible()
     await expect(reveal_table).to_contain_text('0')
+    last_timed_out = await page.evaluate('() => Boolean(window.__state?.lastReveal?.results?.[0]?.timed_out)')
+    assert last_timed_out is True
 
     # Next Round button is ready
     await expect(page.locator('#next-round')).to_be_visible()

@@ -228,8 +228,9 @@ export async function loadQuestion() {
 }
 
 export async function submitAnswer(fromTimeout = false) {
+  const isTimedOut = Boolean(fromTimeout || state.timedOut);
   if (challenge && challenge.isActive()) {
-    return challenge.submitAnswer(fromTimeout);
+    return challenge.submitAnswer(isTimedOut);
   }
   if (!state.currentQuestion || state.submitting) {
     return;
@@ -243,7 +244,7 @@ export async function submitAnswer(fromTimeout = false) {
     const playerName = question ? question.player_name : null;
     const totalSec = state.timerTotalSeconds || 0;
     const remainingSec = state.timerRemainingSeconds || 0;
-    const elapsedSec = fromTimeout ? totalSec : Math.max(0, totalSec - remainingSec);
+    const elapsedSec = isTimedOut ? totalSec : Math.max(0, totalSec - remainingSec);
 
     if (playerName && totalSec > 0) {
       if (!state.playerStats[playerName]) {
@@ -261,13 +262,13 @@ export async function submitAnswer(fromTimeout = false) {
         };
       }
       state.playerStats[playerName].totalDurationSec = (state.playerStats[playerName].totalDurationSec || 0) + elapsedSec;
-      if (!fromTimeout && elapsedSec <= totalSec / 2) {
+      if (!isTimedOut && elapsedSec <= totalSec / 2) {
         state.playerStats[playerName].fastRoundCount = (state.playerStats[playerName].fastRoundCount || 0) + 1;
       }
     }
 
     const activeMode = getActiveMode();
-    const payload = activeMode.buildAnswerPayload(question, fromTimeout);
+    const payload = activeMode.buildAnswerPayload(question, isTimedOut);
     payload.time_taken_seconds = elapsedSec;
 
     const result = await api("/api/answer", {

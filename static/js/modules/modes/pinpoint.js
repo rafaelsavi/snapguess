@@ -59,6 +59,7 @@ function bindDateWheelScroll(yearSelect, monthSelect) {
       (event) => {
         event.preventDefault();
         if (yearSelect.disabled) return;
+        state.dateGuessDirty = true;
         const direction = event.deltaY > 0 ? 1 : -1;
         stepSelectOption(yearSelect, direction);
       },
@@ -73,6 +74,7 @@ function bindDateWheelScroll(yearSelect, monthSelect) {
       (event) => {
         event.preventDefault();
         if (monthSelect.disabled) return;
+        state.dateGuessDirty = true;
 
         const currentYear = new Date().getFullYear();
         const deltaDir = event.deltaY > 0 ? -1 : 1;
@@ -133,17 +135,34 @@ function initDateDropdowns() {
 
   if (!el.dateGuessYear.dataset.changeBound) {
     el.dateGuessYear.dataset.changeBound = "true";
+    const markYearDirty = () => {
+      if (!el.dateGuessYear.disabled && !state.timedOut) {
+        state.dateGuessDirty = true;
+      }
+    };
+    el.dateGuessYear.addEventListener("pointerdown", markYearDirty);
+    el.dateGuessYear.addEventListener("keydown", markYearDirty);
     el.dateGuessYear.addEventListener("change", () => {
+      state.dateGuessDirty = true;
       playTapSound();
       renderMonthOptions(true);
     });
   }
   if (!el.dateGuessMonth.dataset.changeBound) {
     el.dateGuessMonth.dataset.changeBound = "true";
+    const markMonthDirty = () => {
+      if (!el.dateGuessMonth.disabled && !state.timedOut) {
+        state.dateGuessDirty = true;
+      }
+    };
+    el.dateGuessMonth.addEventListener("pointerdown", markMonthDirty);
+    el.dateGuessMonth.addEventListener("keydown", markMonthDirty);
     el.dateGuessMonth.addEventListener("change", () => {
+      state.dateGuessDirty = true;
       playTapSound();
     });
   }
+  state.dateGuessDirty = false;
 }
 
 function renderMonthOptions(keepSelection = true) {
@@ -177,6 +196,7 @@ function resetDateGuess() {
   const now = new Date();
   el.dateGuessYear.value = String(now.getFullYear());
   renderMonthOptions(false);
+  state.dateGuessDirty = false;
 }
 
 function clearRevealAnimation() {
@@ -736,15 +756,22 @@ export const pinpointMode = {
   },
 
   buildAnswerPayload(questionData, timedOut) {
+    const isTimedOut = Boolean(timedOut);
+    const includeDate = Boolean(
+      questionData.date_mode &&
+      (!isTimedOut || state.dateGuessDirty) &&
+      el.dateGuessYear?.value &&
+      el.dateGuessMonth?.value
+    );
     return {
       match_id: state.matchId,
       question_id: questionData.question_id,
-      timed_out: timedOut,
+      timed_out: isTimedOut,
       pinpoint: {
         guessed_latitude: state.guessedLatLng ? state.guessedLatLng.lat : null,
         guessed_longitude: state.guessedLatLng ? state.guessedLatLng.lng : null,
-        guessed_year: questionData.date_mode && el.dateGuessYear ? Number(el.dateGuessYear.value) : null,
-        guessed_month: questionData.date_mode && el.dateGuessMonth ? Number(el.dateGuessMonth.value) : null,
+        guessed_year: includeDate ? Number(el.dateGuessYear.value) : null,
+        guessed_month: includeDate ? Number(el.dateGuessMonth.value) : null,
       },
     };
   },
