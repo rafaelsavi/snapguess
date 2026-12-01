@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.5.9] - 2026-12-01
+
+### Fixed
+
+- **Fair Partial-Credit Timeout Scoring**: When a round timer expires and you press **Continue**, SnapGuess now scores any map pin, date guess, or Unshuffle card arrangement you already set before `0s` while scoring untouched goals as `0`, and accurately records timeout status across both Local and Challenge modes.
+- **Persistent Round Countdown Timers**: Reloading or reopening an active round in Local or Challenge mode now resumes the countdown from the remaining time instead of resetting the clock, ensuring fair time limits and accurate speed tracking for every player.
+- **Post-Game Performance Awards Across Summaries & Replays**: *Bullseye*, *Time Traveler*, and *Speed Demon* awards (along with perfect-round badges) now appear consistently on Challenge Grand Reveals, reloaded match summaries, and historical Match Replays, with *Speed Demon* strictly honoring the 50% round-timer threshold and zero-timeout requirement in timed matches.
+
 ## [4.5.8] - 2026-11-28
 
 ### Fixed
