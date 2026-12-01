@@ -150,10 +150,10 @@ SnapGuess implements defense-in-depth protections for challenge matches:
 - Arbitrary asset probing across the Immich library is blocked with HTTP 404, preventing unauthorized media access.
 - Participants can report photo inaccuracies directly during gameplay via `POST /play/api/{capability_token}/flag` without needing access to administrative moderation endpoints.
 
-### 4. Server-Side Timer Grace Window
+### 4. Server-Side Authoritative Round Timers & Grace Window
 
-- Active answer duration (`time_taken_seconds`) is tracked client-side and validated on the backend.
-- Submissions exceeding `round_length_seconds + 5.0s` (network latency grace window) are flagged or rejected to prevent client-side timer tampering.
+- When a player opens a round (`GET /play/api/{token}/question/{round_index}`), the server records `round_started_at` on `challenge_sessions` and returns `remaining_seconds` so browser refreshes never reset the countdown timer.
+- On submission, active answer duration (`time_taken_seconds`) is verified against the server-recorded round start time (clamping spoofed fast times) and checked against `round_length_seconds + 5.0s` (network latency grace window), marking late submissions as `timed_out = true`.
 
 ### 5. Capability-Scoped Replay & Post-Game Access
 

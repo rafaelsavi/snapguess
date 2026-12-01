@@ -234,6 +234,7 @@ class ChallengeStore:
             'total_score': 0,
             'total_time_seconds': 0.0,
             'started_at': started_at,
+            'round_started_at': None,
             'completed_at': None,
             'participant_index': participant_index,
         }
@@ -273,6 +274,24 @@ class ChallengeStore:
             return None
         return dict(row)
 
+    def ensure_round_started(self, session_token: str, round_index: int) -> str | None:
+        """Record round_started_at on first access to the active round and return the stored UTC timestamp."""
+        now_iso = datetime.now(UTC).isoformat()
+        with self._db.connection() as conn:
+            conn.execute(
+                """
+                UPDATE challenge_sessions
+                SET round_started_at = COALESCE(round_started_at, ?)
+                WHERE session_token = ? AND current_round = ?
+                """,
+                (now_iso, session_token, round_index),
+            )
+            row = conn.execute(
+                'SELECT round_started_at FROM challenge_sessions WHERE session_token = ?',
+                (session_token,),
+            ).fetchone()
+            return str(row[0]) if row and row[0] else None
+
     def advance_session(
         self,
         session_token: str,
@@ -299,6 +318,7 @@ class ChallengeStore:
                     date_score = date_score + ?,
                     total_score = total_score + ?,
                     total_time_seconds = total_time_seconds + ?,
+                    round_started_at = NULL,
                     completed_at = COALESCE(?, completed_at)
                 WHERE session_token = ? AND current_round = ?
                 """,

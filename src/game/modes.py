@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from abc import ABC, abstractmethod
 from typing import Any
 
@@ -54,6 +55,48 @@ def split_month_delta(delta_months: int | None) -> tuple[int | None, int | None]
     return divmod(delta_months, 12)
 
 
+def _compute_question_remaining_seconds(state: MatchState, question: QuestionState) -> float | None:
+    """Compute remaining countdown seconds for an active solo local turn when timed."""
+    max_sec = state.setup.round_length.seconds
+    if max_sec is None or question.started_at_mono is None:
+        return None
+    elapsed = max(0.0, time.monotonic() - question.started_at_mono)
+    return round(max(0.0, float(max_sec) - elapsed), 2)
+
+
+def _resolve_local_turn_timing(
+    state: MatchState,
+    question_state: QuestionState,
+    payload: AnswerRequest,
+) -> tuple[bool, float | None]:
+    """Enforce server-side timeout & duration bounds for local match submissions."""
+    timed_out = bool(payload.timed_out)
+    reported_time = payload.time_taken_seconds
+    max_sec = state.setup.round_length.seconds
+    server_elapsed: float | None = None
+    if question_state.started_at_mono is not None:
+        server_elapsed = max(0.0, time.monotonic() - question_state.started_at_mono)
+
+    if max_sec is not None:
+        if server_elapsed is not None and server_elapsed > max_sec + 5.0 and not timed_out:
+            timed_out = True
+        if reported_time is not None and reported_time > max_sec + 5.0 and not timed_out:
+            timed_out = True
+
+    if timed_out and max_sec is not None:
+        return True, float(max_sec)
+
+    if reported_time is not None:
+        effective = reported_time
+        if server_elapsed is not None and effective < server_elapsed - 5.0:
+            effective = server_elapsed
+        if max_sec is not None:
+            effective = min(effective, float(max_sec))
+        return timed_out, round(max(0.0, effective), 2)
+
+    return timed_out, None
+
+
 def build_common_question_response(
     state: MatchState,
     question: QuestionState,
@@ -82,6 +125,7 @@ def build_common_question_response(
         date_mode=state.setup.date_mode,
         game_mode=state.setup.game_mode,
         round_length=state.setup.round_length,
+        remaining_seconds=_compute_question_remaining_seconds(state, question),
         batch_photos=batch_photos,
         batch_pins=batch_pins,
     )
@@ -256,6 +300,7 @@ class PinpointEngine(BaseGameModeEngine):
             date_desc,
         )
 
+        timed_out, effective_time = _resolve_local_turn_timing(state, question_state, payload)
         try:
             return store.apply_pinpoint_score(
                 payload.match_id,
@@ -264,8 +309,8 @@ class PinpointEngine(BaseGameModeEngine):
                 date_points,
                 guess=guess,
                 deviation=deviation,
-                timed_out=payload.timed_out,
-                time_taken_seconds=payload.time_taken_seconds,
+                timed_out=timed_out,
+                time_taken_seconds=effective_time,
             )
         except QuestionAlreadyAnsweredError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -471,14 +516,15 @@ class UnshuffleEngine(BaseGameModeEngine):
             date_desc,
         )
 
+        timed_out, effective_time = _resolve_local_turn_timing(state, question_state, payload)
         try:
             return store.apply_unshuffle_score(
                 payload.match_id,
                 payload.question_id,
                 location_points,
                 date_points,
-                timed_out=payload.timed_out,
-                time_taken_seconds=payload.time_taken_seconds,
+                timed_out=timed_out,
+                time_taken_seconds=effective_time,
                 unshuffle_guesses=unshuffle_guesses,
             )
         except QuestionAlreadyAnsweredError as exc:

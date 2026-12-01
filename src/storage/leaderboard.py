@@ -153,6 +153,7 @@ CREATE TABLE IF NOT EXISTS challenge_sessions (
     total_score        INTEGER NOT NULL DEFAULT 0,
     total_time_seconds REAL NOT NULL DEFAULT 0.0,
     started_at         TEXT NOT NULL,
+    round_started_at   TEXT,                          -- ISO8601 UTC when active round question was first delivered
     completed_at       TEXT,                          -- ISO8601 UTC when all rounds finished
     FOREIGN KEY(challenge_id) REFERENCES challenges(challenge_id) ON DELETE CASCADE
 );
@@ -468,8 +469,11 @@ class LeaderboardStore:
                 conn.execute('ALTER TABLE matches ADD COLUMN person_names_json TEXT')
             cursor_s = conn.execute('PRAGMA table_info(challenge_sessions)')
             existing_session_cols = {row[1] for row in cursor_s.fetchall()}
-            if existing_session_cols and 'player_color' in existing_session_cols:
-                conn.execute('ALTER TABLE challenge_sessions DROP COLUMN player_color')
+            if existing_session_cols:
+                if 'player_color' in existing_session_cols:
+                    conn.execute('ALTER TABLE challenge_sessions DROP COLUMN player_color')
+                if 'round_started_at' not in existing_session_cols:
+                    conn.execute('ALTER TABLE challenge_sessions ADD COLUMN round_started_at TEXT')
             conn.execute(
                 """
                 CREATE UNIQUE INDEX IF NOT EXISTS idx_challenge_sessions_unique_player

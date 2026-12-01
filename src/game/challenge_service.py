@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import HTTPException
@@ -222,11 +223,28 @@ class ChallengeService:
         self,
         challenge: dict[str, Any],
         round_index: int,
+        *,
+        round_started_at: str | None = None,
     ) -> ChallengeQuestionResponse:
         """Build question payload for round N without exposing answer data."""
         config = challenge['config']
         asset_ids = challenge['asset_ids']
         game_mode = GameMode(config.get('game_mode', 'pinpoint'))
+        round_length = RoundLength(config.get('round_length', '1m'))
+
+        remaining_seconds: float | None = None
+        if round_length.seconds is not None:
+            if round_started_at:
+                try:
+                    started_dt = datetime.fromisoformat(round_started_at)
+                    if started_dt.tzinfo is None:
+                        started_dt = started_dt.replace(tzinfo=UTC)
+                    elapsed = max(0.0, (datetime.now(UTC) - started_dt).total_seconds())
+                    remaining_seconds = round(max(0.0, float(round_length.seconds) - elapsed), 2)
+                except Exception:
+                    remaining_seconds = float(round_length.seconds)
+            else:
+                remaining_seconds = float(round_length.seconds)
 
         if game_mode == GameMode.unshuffle:
             round_batches = config.get('round_batches', [])
@@ -267,7 +285,8 @@ class ChallengeService:
                 game_mode=game_mode,
                 location_mode=bool(config.get('location_mode', True)),
                 date_mode=bool(config.get('date_mode', True)),
-                round_length=RoundLength(config.get('round_length', '1m')),
+                round_length=round_length,
+                remaining_seconds=remaining_seconds,
                 map_bounds=MapBounds(**config['map_bounds']) if config.get('map_bounds') else None,
                 batch_photos=batch_photos,
                 batch_pins=batch_pins,
@@ -287,7 +306,8 @@ class ChallengeService:
             game_mode=game_mode,
             location_mode=bool(config.get('location_mode', True)),
             date_mode=bool(config.get('date_mode', True)),
-            round_length=RoundLength(config.get('round_length', '1m')),
+            round_length=round_length,
+            remaining_seconds=remaining_seconds,
             map_bounds=MapBounds(**config['map_bounds']) if config.get('map_bounds') else None,
         )
 
@@ -312,19 +332,41 @@ class ChallengeService:
         location_decay_km = config.get('location_decay_km')
         date_decay_days = config.get('date_decay_days')
 
-        # Server-side timer grace window validation
+        # Server-side authoritative round timer & grace window validation
         round_length = RoundLength(config.get('round_length', '1m'))
         max_seconds = round_length.seconds
-        if max_seconds and body.time_taken_seconds > max_seconds + 5.0 and not body.timed_out:
+        server_elapsed: float | None = None
+        raw_started = session.get('round_started_at')
+        if raw_started:
+            try:
+                started_dt = datetime.fromisoformat(str(raw_started))
+                if started_dt.tzinfo is None:
+                    started_dt = started_dt.replace(tzinfo=UTC)
+                server_elapsed = max(0.1, (datetime.now(UTC) - started_dt).total_seconds())
+            except Exception:
+                server_elapsed = None
+
+        effective_elapsed = body.time_taken_seconds
+        if server_elapsed is not None and effective_elapsed < server_elapsed - 5.0:
+            effective_elapsed = server_elapsed
+
+        if max_seconds and effective_elapsed > max_seconds + 5.0 and not body.timed_out:
             logger.warning(
                 'Challenge %s: Player %r round %d exceeded timer (%.1fs > %ds + 5s grace)',
                 challenge['challenge_id'],
                 session['player_name'],
                 body.round_index,
-                body.time_taken_seconds,
+                effective_elapsed,
                 max_seconds,
             )
             body.timed_out = True
+
+        if body.timed_out and max_seconds is not None:
+            body.time_taken_seconds = float(max_seconds)
+        elif max_seconds is not None:
+            body.time_taken_seconds = round(min(max(0.1, effective_elapsed), float(max_seconds)), 2)
+        else:
+            body.time_taken_seconds = round(max(0.1, effective_elapsed), 2)
 
         if game_mode == GameMode.unshuffle:
             return self._score_unshuffle(

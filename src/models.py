@@ -611,6 +611,7 @@ class BaseQuestionContent(BaseModel):
     date_mode: bool
     game_mode: GameMode = GameMode.pinpoint
     round_length: RoundLength
+    remaining_seconds: float | None = Field(default=None, ge=0.0)
     batch_photos: list[BatchPhotoItem] | None = None
     batch_pins: list[BatchPinItem] | None = None
 

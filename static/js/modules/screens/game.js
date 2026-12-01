@@ -129,15 +129,18 @@ export async function fetchAndVerifyQuestion() {
 
 export function computeEffectiveRemainingSeconds(questionData, session) {
   if (!questionData) return null;
+  let remaining =
+    typeof questionData.remaining_seconds === "number" ? questionData.remaining_seconds : null;
   if (
     session &&
     session.activeQuestionId === questionData.question_id &&
     session.passConfirmed &&
     session.timerEndTimeMs
   ) {
-    return Math.max(0, (session.timerEndTimeMs - Date.now()) / 1000);
+    const clientRemaining = Math.max(0, (session.timerEndTimeMs - Date.now()) / 1000);
+    remaining = remaining !== null ? Math.min(remaining, clientRemaining) : clientRemaining;
   }
-  return null;
+  return remaining;
 }
 
 export async function loadQuestion() {

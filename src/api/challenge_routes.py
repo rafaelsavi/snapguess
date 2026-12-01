@@ -383,7 +383,20 @@ async def get_challenge_question(
     if round_index >= total_rounds:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail='Challenge already completed.')
 
-    return await asyncio.to_thread(service.get_question, challenge, round_index)
+    round_started_at = session.get('round_started_at')
+    if round_index == session['current_round']:
+        round_started_at = await asyncio.to_thread(
+            challenge_store.ensure_round_started,
+            x_player_token,
+            round_index,
+        )
+
+    return await asyncio.to_thread(
+        service.get_question,
+        challenge,
+        round_index,
+        round_started_at=round_started_at,
+    )
 
 
 @play_router.post(
