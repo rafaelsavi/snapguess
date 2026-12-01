@@ -318,6 +318,7 @@ Pinpoint Response Example:
   "date_mode": true,
   "game_mode": "pinpoint",
   "round_length": "1m",
+  "remaining_seconds": 60.0,
   "batch_photos": null,
   "batch_pins": null
 }
@@ -855,6 +856,7 @@ Response (`200 OK`):
   "location_mode": true,
   "date_mode": true,
   "round_length": "1m",
+  "remaining_seconds": 60.0,
   "map_bounds": { "min_lat": -25.0, "max_lat": -20.0, "min_lon": -50.0, "max_lon": -45.0 }
 }
 ```

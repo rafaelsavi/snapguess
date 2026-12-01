@@ -46,6 +46,7 @@ class QuestionState:
     timed_out: bool = False
     time_taken_seconds: float | None = None
     submitted_at: str | None = None
+    started_at_mono: float | None = None
 
     # Mode-specific player answers and evaluations
     pinpoint_guess: PinpointAnswerItem | None = None
@@ -166,6 +167,7 @@ class SessionStore:
             player_name=state.current_player_name(),
             round_index=state.current_round_index,
             round_data=round_data,
+            started_at_mono=time.monotonic() if len(state.setup.players) == 1 else None,
         )
         state.questions[question.question_id] = question
         state.active_question_id = question.question_id

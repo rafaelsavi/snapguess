@@ -1447,13 +1447,15 @@ def test_format_month_error_derives_year_month_diff() -> None:
 
 
 def test_summary_build_player_stats_supports_batch_modes_and_correct_flags() -> None:
-    """Verify that summary.js evaluates perfect rounds across batch guesses using correctness flags."""
+    """Verify challenge summary delegates player stats to buildAwardStats, supporting batch correctness flags."""
     summary_js = (JS_DIR / 'modules' / 'challenge' / 'summary.js').read_text(encoding='utf-8')
+    awards_js = (JS_DIR / 'modules' / 'summary' / 'awards.js').read_text(encoding='utf-8')
 
-    assert 'ash?.is_correct_location ||' in summary_js
-    assert 'ash?.is_correct_date_order ||' in summary_js
-    assert 'const playerRoundGuesses = new Map();' in summary_js
-    assert 'allLocPerfect && allDatePerfect && (isLocationEnabled || isDateEnabled)' in summary_js
+    assert 'return buildAwardStats(' in summary_js
+    assert 'ash?.is_correct_location ||' in awards_js
+    assert 'ash?.is_correct_date_order ||' in awards_js
+    assert 'const playerRoundGuesses = new Map();' in awards_js
+    assert 'allLocPerfect && allDatePerfect && (hasLoc || hasDate)' in awards_js
 
 
 def test_challenge_title_auto_generation_truncation() -> None:
@@ -3307,3 +3309,45 @@ def test_reported_ui_hides_immich_links_and_decodes_ids_in_local_mode() -> None:
     assert 'export function formatReportedAssetId(assetId)' in reported_js
     assert 'state.photoProvider !== "local"' in reported_js
     assert 'new TextDecoder("utf-8"' in reported_js
+
+
+def test_timeout_continue_and_untouched_goal_partial_credit_guards() -> None:
+    """Verify Continue button & shortcut forward state.timedOut and untouched goals omit guesses on timeout."""
+    app_js = (JS_DIR / 'app.js').read_text(encoding='utf-8')
+    game_js = (JS_DIR / 'modules' / 'screens' / 'game.js').read_text(encoding='utf-8')
+    pinpoint_js = (JS_DIR / 'modules' / 'modes' / 'pinpoint.js').read_text(encoding='utf-8')
+    unshuffle_js = (JS_DIR / 'modules' / 'modes' / 'unshuffle.js').read_text(encoding='utf-8')
+
+    # 1. app.js forwards Boolean(state.timedOut) on both click and keyboard shortcut
+    assert 'submitAnswer(false)' not in app_js
+    assert 'challenge.submitAnswer(false)' not in app_js
+    assert 'const isTimedOut = Boolean(state.timedOut);' in app_js
+
+    # 2. game.js coerces Boolean(fromTimeout || state.timedOut) as defense in depth
+    assert 'const isTimedOut = Boolean(fromTimeout || state.timedOut);' in game_js
+
+    # 3. Pinpoint & Unshuffle only submit date/timeline on timeout when explicitly interacted with
+    assert '(!isTimedOut || state.dateGuessDirty)' in pinpoint_js
+    assert '(!isTimedOut || state.unshuffleState?.timelineDirty)' in unshuffle_js
+
+
+def test_deterministic_award_stats_reconstruction_and_speed_demon_rules() -> None:
+    """Verify awards.js reconstructs deterministic stats for summaries & replays and enforces Speed Demon rules."""
+    awards_js = (JS_DIR / 'modules' / 'summary' / 'awards.js').read_text(encoding='utf-8')
+    summary_js = (JS_DIR / 'modules' / 'screens' / 'summary.js').read_text(encoding='utf-8')
+    ch_summary_js = (JS_DIR / 'modules' / 'challenge' / 'summary.js').read_text(encoding='utf-8')
+    unshuffle_js = (JS_DIR / 'modules' / 'modes' / 'unshuffle.js').read_text(encoding='utf-8')
+    timer_js = (JS_DIR / 'modules' / 'timer.js').read_text(encoding='utf-8')
+
+    # 1. Shared buildAwardStats helper used by both unified summary/replay and challenge summary
+    assert 'export function buildAwardStats(' in awards_js
+    assert 'parseRoundDurationSeconds(' in awards_js
+    assert 'roundDurationSec / 2' in awards_js
+    assert 'roundLength === "unlimited"' in awards_js
+    assert 'buildAwardStats(' in summary_js
+    assert 'buildAwardStats(' in ch_summary_js
+    assert 'time_taken_seconds <= 30' not in ch_summary_js
+
+    # 2. Unshuffle increments timedOutCount and timer resets timerTotalSeconds in unlimited mode
+    assert 'state.playerStats[pRes.player_name].timedOutCount += 1' in unshuffle_js
+    assert 'state.timerTotalSeconds = 0;' in timer_js

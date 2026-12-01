@@ -129,15 +129,18 @@ export async function fetchAndVerifyQuestion() {
 
 export function computeEffectiveRemainingSeconds(questionData, session) {
   if (!questionData) return null;
+  let remaining =
+    typeof questionData.remaining_seconds === "number" ? questionData.remaining_seconds : null;
   if (
     session &&
     session.activeQuestionId === questionData.question_id &&
     session.passConfirmed &&
     session.timerEndTimeMs
   ) {
-    return Math.max(0, (session.timerEndTimeMs - Date.now()) / 1000);
+    const clientRemaining = Math.max(0, (session.timerEndTimeMs - Date.now()) / 1000);
+    remaining = remaining !== null ? Math.min(remaining, clientRemaining) : clientRemaining;
   }
-  return null;
+  return remaining;
 }
 
 export async function loadQuestion() {
@@ -228,8 +231,9 @@ export async function loadQuestion() {
 }
 
 export async function submitAnswer(fromTimeout = false) {
+  const isTimedOut = Boolean(fromTimeout || state.timedOut);
   if (challenge && challenge.isActive()) {
-    return challenge.submitAnswer(fromTimeout);
+    return challenge.submitAnswer(isTimedOut);
   }
   if (!state.currentQuestion || state.submitting) {
     return;
@@ -242,8 +246,16 @@ export async function submitAnswer(fromTimeout = false) {
     const question = state.currentQuestion;
     const playerName = question ? question.player_name : null;
     const totalSec = state.timerTotalSeconds || 0;
-    const remainingSec = state.timerRemainingSeconds || 0;
-    const elapsedSec = fromTimeout ? totalSec : Math.max(0, totalSec - remainingSec);
+    const remainingSec =
+      state.timerEndTimeMs && !isTimedOut
+        ? Math.max(0, (state.timerEndTimeMs - Date.now()) / 1000)
+        : (state.timerRemainingSeconds || 0);
+    const untimedSec = state.questionStartTimeMs
+      ? Math.max(0.1, (Date.now() - state.questionStartTimeMs) / 1000)
+      : 0.1;
+    const elapsedSec = isTimedOut
+      ? totalSec
+      : Math.round(Math.max(0.1, totalSec > 0 ? totalSec - remainingSec : untimedSec) * 100) / 100;
 
     if (playerName && totalSec > 0) {
       if (!state.playerStats[playerName]) {
@@ -261,13 +273,13 @@ export async function submitAnswer(fromTimeout = false) {
         };
       }
       state.playerStats[playerName].totalDurationSec = (state.playerStats[playerName].totalDurationSec || 0) + elapsedSec;
-      if (!fromTimeout && elapsedSec <= totalSec / 2) {
+      if (!isTimedOut && elapsedSec <= totalSec / 2) {
         state.playerStats[playerName].fastRoundCount = (state.playerStats[playerName].fastRoundCount || 0) + 1;
       }
     }
 
     const activeMode = getActiveMode();
-    const payload = activeMode.buildAnswerPayload(question, fromTimeout);
+    const payload = activeMode.buildAnswerPayload(question, isTimedOut);
     payload.time_taken_seconds = elapsedSec;
 
     const result = await api("/api/answer", {

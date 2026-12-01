@@ -70,7 +70,8 @@ Designed for parties, family gatherings, or solo play on a single screen.
 - **Pinpoint Date**: Pick the month and year using the date selectors.
 - **Unshuffle Matching**: Match each photo to a map pin (**A**, **B**, or **C**).
 - **Unshuffle Timeline**: Put the photos in chronological order using the ▲ and ▼ buttons.
-- Click **Submit Guess** when finished.
+- **Round Timer**: When playing with a countdown timer, any map pins, dates, or timeline orders you set before `0s` are locked in for partial credit when time runs out, while untouched goals score `0` points.
+- Click **Submit Guess** when finished (or **Continue** if time expires).
 
 ### 4. Round Reveal
 
@@ -176,6 +177,6 @@ See how players have done across completed games:
 - **Performance Awards**: Earned at the end of matches for exceptional play:
   - 🎯 **Sniper**: Most perfect location guesses (<100m).
   - ⏳ **Time Traveler**: Most perfect date guesses (exact month & year).
-  - ⚡ **Speed Demon**: Fastest average response time with zero timeouts.
+  - ⚡ **Speed Demon**: Most fast rounds (answered within ≤ 50% of the round timer) with zero timeouts in timed games.
   - Full award criteria are detailed in [AWARDS.md](AWARDS.md).
 - **Leaderboard**: Compare results from local games and challenges on the home page.

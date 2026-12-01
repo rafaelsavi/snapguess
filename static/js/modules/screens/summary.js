@@ -22,7 +22,7 @@ import { playVictoryFanfare } from "../audio.js";
 import { loadLeaderboard } from "../leaderboard.js";
 import { clearTimer } from "../timer.js";
 import { renderPodium } from "../summary/podium.js";
-import { renderAwards } from "../summary/awards.js";
+import { renderAwards, buildAwardStats } from "../summary/awards.js";
 import { renderSummaryTable } from "../summary/table.js";
 import { showCard, clearRevealAnimation } from "./common.js";
 import { ReviewDeck } from "../components/review_deck.js";
@@ -326,12 +326,20 @@ export function renderSummaryContent(summary) {
       `;
       const podiumEl = document.getElementById("grand-reveal-podium") || winnerEl;
       renderPodium(summary, podiumEl);
-      renderAwards(summary, state.playerStats, winnerEl, podiumEl);
+      const awardStats = summary.award_stats || buildAwardStats(summary, {
+        replayData: _currentMatchData,
+        fallbackPlayerStats: state.playerStats,
+      });
+      renderAwards(summary, awardStats, winnerEl, podiumEl);
     }
   }
 
   // 3. Standings Table
-  renderSummaryTable(summary, state.perfectCounts, {
+  const effectivePerfectCounts =
+    summary.perfect_counts && Object.keys(summary.perfect_counts).length > 0
+      ? summary.perfect_counts
+      : state.perfectCounts;
+  renderSummaryTable(summary, effectivePerfectCounts, {
     currentSessionPlayerName: summary.current_player_name || challengeSession?.sessionPlayerName,
   });
 
@@ -596,7 +604,18 @@ export function buildUnifiedSummary({
     challengeSession?.challengeData?.creator_name ||
     null;
 
-  return {
+  const roundLength =
+    challengeData?.round_length ||
+    replayData?.round_length ||
+    summaryData?.round_length ||
+    challengeData?.config?.round_length ||
+    replayData?.config?.round_length ||
+    summaryData?.config?.round_length ||
+    challengeSession?.challengeData?.round_length ||
+    state.lastMatchConfig?.round_length ||
+    null;
+
+  const unified = {
     match_id: matchId || replayData?.match_id || summaryData?.match_id || challengeData?.challenge_id,
     played_at: replayData?.played_at || summaryData?.played_at || null,
     is_challenge: isChallenge,
@@ -608,6 +627,7 @@ export function buildUnifiedSummary({
     creator_name: challengeCreator,
     capability_token: challengeData?.capability_token || summaryData?.capability_token || challengeSession?.challengeData?.capability_token || null,
     game_mode: challengeData?.game_mode || replayData?.game_mode || summaryData?.game_mode || "pinpoint",
+    round_length: roundLength,
     libraries:
       challengeData?.libraries ||
       challengeData?.config?.libraries ||
@@ -632,6 +652,17 @@ export function buildUnifiedSummary({
     filter_summary: challengeData?.config?.filter_summary || replayData?.filter_summary || summaryData?.filter_summary || null,
     filter_tooltip: challengeData?.config?.filter_tooltip || replayData?.filter_tooltip || summaryData?.filter_tooltip || null,
   };
+
+  const awardStats = buildAwardStats(unified, {
+    replayData,
+    challengeData,
+    fallbackPlayerStats: state.playerStats,
+  });
+  unified.award_stats = awardStats;
+  unified.perfect_counts = Object.fromEntries(
+    Object.entries(awardStats).map(([name, st]) => [name, st.perfectRounds || 0])
+  );
+  return unified;
 }
 
 export function replayToSummary(replayData) {

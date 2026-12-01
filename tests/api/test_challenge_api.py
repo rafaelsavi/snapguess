@@ -1803,3 +1803,92 @@ def test_leaderboard_cross_challenge_token_does_not_bypass_fog_of_war(tmp_path: 
     assert lb['round_guesses'] == []
     assert lb['round_history'] == []
     assert lb['rounds'] == []
+
+
+def test_challenge_server_round_started_at_persistence_and_anti_spoof(tmp_path: Path) -> None:
+    """Verify server-side round_started_at persists remaining_seconds across reloads and blocks timer spoofing."""
+    from datetime import UTC, datetime, timedelta
+
+    immich = FakeImmichClient(_create_mock_assets(25))
+    client = build_client(tmp_path, immich)
+
+    create_res = client.post(
+        '/api/challenge/create',
+        json={'creator_name': 'Host', 'game_mode': 'pinpoint', 'round_count': 5, 'round_length': '30s'},
+    )
+    assert create_res.status_code == 200
+    token = create_res.json()['capability_token']
+
+    start_res = client.post(f'/play/api/{token}/start', json={'player_name': 'TimerTester'})
+    p_token = start_res.json()['session_token']
+
+    # 1. First load initializes round_started_at (~30s remaining)
+    q0_first = client.get(f'/play/api/{token}/question/0', headers={'X-Player-Token': p_token})
+    assert q0_first.status_code == 200
+    rem_initial = q0_first.json()['remaining_seconds']
+    assert rem_initial is not None and 28.0 <= rem_initial <= 30.0
+
+    # Simulate 20s elapsed on server clock by backdating round_started_at in SQLite
+    ch_store = client.app.state.challenge_store  # type: ignore[attr-defined]
+    twenty_sec_ago = (datetime.now(UTC) - timedelta(seconds=20)).isoformat()
+    with ch_store._db.connection() as conn:
+        conn.execute(
+            'UPDATE challenge_sessions SET round_started_at = ? WHERE session_token = ?',
+            (twenty_sec_ago, p_token),
+        )
+
+    # 2. Reloading round 0 preserves server timer (~10s remaining, NOT reset to 30s)
+    q0_reload = client.get(f'/play/api/{token}/question/0', headers={'X-Player-Token': p_token})
+    assert q0_reload.status_code == 200
+    rem_reload = q0_reload.json()['remaining_seconds']
+    assert rem_reload is not None and 8.0 <= rem_reload <= 11.0
+
+    # 3. Spoofing fast time_taken_seconds=0.3s after 20s elapsed gets clamped to server elapsed (~20s)
+    ans0 = client.post(
+        f'/play/api/{token}/answer',
+        headers={'X-Player-Token': p_token},
+        json={
+            'round_index': 0,
+            'pinpoint': {'guessed_latitude': 10.0, 'guessed_longitude': 20.0, 'guessed_year': 2020, 'guessed_month': 1},
+            'time_taken_seconds': 0.3,
+            'timed_out': False,
+        },
+    )
+    assert ans0.status_code == 200
+    assert ans0.json()['timed_out'] is False
+    assert ans0.json()['total_time_seconds'] >= 19.0
+
+    # 4. Advancing to round 1 resets round_started_at cleanly (~30s remaining)
+    q1 = client.get(f'/play/api/{token}/question/1', headers={'X-Player-Token': p_token})
+    assert q1.status_code == 200
+    rem_r1 = q1.json()['remaining_seconds']
+    assert rem_r1 is not None and 28.0 <= rem_r1 <= 30.0
+
+    # 5. Backdate round 1 start by 42s (> 30s + 5s grace) and spoof time_taken_seconds=4.0, timed_out=False
+    forty_two_sec_ago = (datetime.now(UTC) - timedelta(seconds=42)).isoformat()
+    with ch_store._db.connection() as conn:
+        conn.execute(
+            'UPDATE challenge_sessions SET round_started_at = ? WHERE session_token = ?',
+            (forty_two_sec_ago, p_token),
+        )
+
+    q1_expired = client.get(f'/play/api/{token}/question/1', headers={'X-Player-Token': p_token})
+    assert q1_expired.json()['remaining_seconds'] == 0.0
+
+    ans1 = client.post(
+        f'/play/api/{token}/answer',
+        headers={'X-Player-Token': p_token},
+        json={
+            'round_index': 1,
+            'pinpoint': {'guessed_latitude': 10.0, 'guessed_longitude': 20.0, 'guessed_year': 2020, 'guessed_month': 1},
+            'time_taken_seconds': 4.0,
+            'timed_out': False,
+        },
+    )
+    assert ans1.status_code == 200
+    assert ans1.json()['timed_out'] is True
+    # Round 1 duration clamped to 30.0s on timeout
+    lb_after = client.get(f'/play/api/{token}/leaderboard', headers={'X-Player-Token': p_token}).json()
+    r1_guess = [g for g in lb_after['round_guesses'] if g['round_index'] == 1][0]
+    assert r1_guess['timed_out'] is True
+    assert r1_guess['time_taken_seconds'] == 30.0

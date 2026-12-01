@@ -98,7 +98,11 @@ function resetDragState() {
 }
 
 function reorderPhoto(fromIndex, toIndex, containerEl, questionData, focusDirection = null) {
-  if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0) return;
+  if (fromIndex < 0 || toIndex < 0) return;
+  if (state.unshuffleState) {
+    state.unshuffleState.timelineDirty = true;
+  }
+  if (fromIndex === toIndex) return;
   const orderedIds = state.unshuffleState ? state.unshuffleState.orderedPhotoIds || [] : [];
   if (fromIndex >= orderedIds.length || toIndex >= orderedIds.length) return;
 
@@ -179,6 +183,9 @@ function attachMouseDragHandlers(card, photoId, index, containerEl, questionData
     targetIndex = Math.max(0, Math.min(orderedIds.length - 1, targetIndex));
 
     resetDragState();
+    if (state.unshuffleState) {
+      state.unshuffleState.timelineDirty = true;
+    }
     if (fromIndex !== targetIndex) {
       reorderPhoto(fromIndex, targetIndex, containerEl, questionData);
     } else {
@@ -361,6 +368,9 @@ function attachTouchDragHandlers(card, photoId, index, containerEl, questionData
         resetDragState();
 
         if (lastTarget && typeof lastTarget.index === "number" && fromIdx !== null) {
+          if (state.unshuffleState) {
+            state.unshuffleState.timelineDirty = true;
+          }
           const toCardIdx = lastTarget.index;
           let finalIdx = toCardIdx;
           if (fromIdx < toCardIdx) {
@@ -665,6 +675,7 @@ export const unshuffleMode = {
     state.unshuffleState = {
       orderedPhotoIds: photos.map((p) => p.photo_id),
       pinAssignments: {}, // photoId -> pinId
+      timelineDirty: false,
     };
 
     photos.forEach((p) => {
@@ -702,14 +713,18 @@ export const unshuffleMode = {
   },
 
   buildAnswerPayload(questionData, timedOut) {
+    const isTimedOut = Boolean(timedOut);
     const orderedIds = state.unshuffleState ? state.unshuffleState.orderedPhotoIds || [] : [];
     const pinAssignments = state.unshuffleState ? state.unshuffleState.pinAssignments || {} : {};
+    const includeTimeline = Boolean(
+      questionData.date_mode && (!isTimedOut || state.unshuffleState?.timelineDirty)
+    );
 
     const answers = orderedIds.map((photoId, timelineIndex) => {
       return {
         photo_id: photoId,
         assigned_pin_id: pinAssignments[photoId] || null,
-        assigned_timeline_index: timelineIndex,
+        assigned_timeline_index: includeTimeline ? timelineIndex : null,
       };
     });
 
@@ -717,7 +732,7 @@ export const unshuffleMode = {
       match_id: state.matchId,
       question_id: questionData.question_id,
       unshuffle: answers,
-      timed_out: timedOut,
+      timed_out: isTimedOut,
     };
   },
 
@@ -778,6 +793,20 @@ export const unshuffleMode = {
       });
 
       playerAccuracy[pRes.player_name] = { correctPins, correctRanks };
+
+      if (!skipEffects) {
+        if (!state.playerStats[pRes.player_name]) {
+          state.playerStats[pRes.player_name] = {
+            totalDistanceKm: 0, distanceCount: 0,
+            totalDateDiffDays: 0, dateCount: 0,
+            perfectLocationCount: 0, perfectDateCount: 0,
+            perfectRounds: 0, timedOutCount: 0, fastRoundCount: 0, totalDurationSec: 0,
+          };
+        }
+        if (pRes.timed_out) {
+          state.playerStats[pRes.player_name].timedOutCount += 1;
+        }
+      }
     });
 
     // --- SECTION 1: ROUND STAGE (PHOTO TABS & MAP SPLIT) ---

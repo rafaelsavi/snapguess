@@ -370,11 +370,12 @@ bindClick(el.readyBtn, () => {
 });
 
 bindClick(el.submitAnswer, () => {
+  const isTimedOut = Boolean(state.timedOut);
   if (challenge.isActive()) {
-    challenge.submitAnswer(false).catch((err) => showAlert(err.message || err));
+    challenge.submitAnswer(isTimedOut).catch((err) => showAlert(err.message || err));
     return;
   }
-  submitAnswer(false).catch((err) => showAlert(err.message || err));
+  submitAnswer(isTimedOut).catch((err) => showAlert(err.message || err));
 });
 
 bindClick(el.nextRound, () => {
@@ -458,11 +459,12 @@ window.addEventListener("beforeunload", handleBeforeUnload);
 
 bindGlobalShortcuts({
   onSubmitAnswer: () => {
+    const isTimedOut = Boolean(state.timedOut);
     if (challenge.isActive()) {
-      challenge.submitAnswer(false).catch((err) => showAlert(err.message || err));
+      challenge.submitAnswer(isTimedOut).catch((err) => showAlert(err.message || err));
       return;
     }
-    submitAnswer(false).catch((err) => showAlert(err.message || err));
+    submitAnswer(isTimedOut).catch((err) => showAlert(err.message || err));
   },
   onNextRound: () => {
     if (challenge.isActive()) {

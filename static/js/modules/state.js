@@ -38,17 +38,18 @@ export const state = {
   lastSummary: null,
   playedAssetIds: [],
   currentQuestion: null,
-  // Pinpoint mode map guessing state
+  // Pinpoint mode map & date guessing state
   pinpointState: {
     guessedLatLng: null,
     guessMarker: null,
+    dateGuessDirty: false,
   },
   get guessedLatLng() {
     return this.pinpointState?.guessedLatLng ?? null;
   },
   set guessedLatLng(val) {
     if (!this.pinpointState) {
-      this.pinpointState = { guessedLatLng: null, guessMarker: null };
+      this.pinpointState = { guessedLatLng: null, guessMarker: null, dateGuessDirty: false };
     }
     this.pinpointState.guessedLatLng = val;
   },
@@ -57,9 +58,18 @@ export const state = {
   },
   set guessMarker(val) {
     if (!this.pinpointState) {
-      this.pinpointState = { guessedLatLng: null, guessMarker: null };
+      this.pinpointState = { guessedLatLng: null, guessMarker: null, dateGuessDirty: false };
     }
     this.pinpointState.guessMarker = val;
+  },
+  get dateGuessDirty() {
+    return Boolean(this.pinpointState?.dateGuessDirty);
+  },
+  set dateGuessDirty(val) {
+    if (!this.pinpointState) {
+      this.pinpointState = { guessedLatLng: null, guessMarker: null, dateGuessDirty: false };
+    }
+    this.pinpointState.dateGuessDirty = Boolean(val);
   },
   mapBounds: null,
   filters: {

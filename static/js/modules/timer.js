@@ -388,11 +388,14 @@ export function startTimer(roundLength, getActiveModeFn = null, initialRemaining
   state.timedOut = false;
   state.timerPaused = false;
   state.timerPausedRemainingMs = null;
+  state.questionStartTimeMs = Date.now();
   _getActiveModeFn = getActiveModeFn;
   bindVisibilityListener();
 
   const total = parseRoundDurationSeconds(roundLength);
   if (total === null) {
+    state.timerTotalSeconds = 0;
+    state.timerRemainingSeconds = 0;
     const unlimitedText = t("game.timer_unlimited");
     if (el.timerLabel) {
       el.timerLabel.textContent = unlimitedText;

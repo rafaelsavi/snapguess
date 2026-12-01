@@ -215,12 +215,14 @@ export const challengeGame = {
     }
     updateSubmitState();
 
-    // Start countdown timer
+    // Start countdown timer (honoring server-tracked remaining_seconds across reloads)
     challengeSession.questionStartTime = performance.now();
+    const initialRemaining =
+      typeof question.remaining_seconds === "number" ? question.remaining_seconds : null;
     startTimer(
       question.round_length || challengeSession.challengeData.round_length,
       getActiveMode,
-      null
+      initialRemaining
     );
 
     scrollToGameCard("smooth");
@@ -234,21 +236,32 @@ export const challengeGame = {
    */
   async submitAnswer(fromTimeout = false, onPersonalReveal = null, onShowSummary = null) {
     if (state.submitting || !state.currentQuestion) return;
+    const isTimedOut = Boolean(fromTimeout || state.timedOut);
+    const totalSec = state.timerTotalSeconds || 0;
+    const remainingSec = state.timerRemainingSeconds || 0;
+    const perfElapsed = Math.max(
+      0.1,
+      (performance.now() - (challengeSession.questionStartTime || performance.now())) / 1000
+    );
+    const elapsedSeconds =
+      totalSec > 0
+        ? (isTimedOut ? totalSec : Math.max(0.1, totalSec - remainingSec))
+        : perfElapsed;
+
     state.submitting = true;
     updateSubmitState();
     clearTimer();
     playSubmitTone();
 
-    const elapsedSeconds = Math.max(0.1, (performance.now() - (challengeSession.questionStartTime || performance.now())) / 1000);
     const activeMode = getActiveMode();
-    const guessPayload = activeMode.buildAnswerPayload(state.currentQuestion, fromTimeout || state.timedOut);
+    const guessPayload = activeMode.buildAnswerPayload(state.currentQuestion, isTimedOut);
 
     const body = {
       round_index: challengeSession.currentRoundIndex,
       pinpoint: guessPayload.pinpoint ?? null,
       unshuffle: guessPayload.unshuffle ?? null,
       time_taken_seconds: elapsedSeconds,
-      timed_out: fromTimeout || state.timedOut || Boolean(guessPayload.timed_out),
+      timed_out: isTimedOut || Boolean(guessPayload.timed_out),
     };
 
     try {

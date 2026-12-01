@@ -53,8 +53,12 @@ async def test_score_rollup_animation_and_post_game_summary(page: Page) -> None:
     await expect(summary_meta.locator('.meta-timer .match-meta-item-val')).to_contain_text('2 min')
     await expect(summary_meta.locator('.meta-rounds .match-meta-item-val')).to_contain_text('5')
 
-    # Verify winner / podium section
+    # Verify winner / podium section and Speed Demon award on initial summary
     await expect(page.locator('#summary-winner')).to_be_visible()
+    await expect(page.locator('#summary-winner .awards-row')).to_be_visible()
+    await expect(page.locator('#summary-winner .awards-row')).to_contain_text(
+        re.compile(r'Speed Demon|Super R', re.IGNORECASE)
+    )
 
     # Verify Summary Results Table
     summary_table = page.locator('#summary-table')
@@ -77,11 +81,16 @@ async def test_score_rollup_animation_and_post_game_summary(page: Page) -> None:
     await expect(scope_pill).to_contain_text('Pinpoint (Date)')
     await expect(scope_pill).to_contain_text('2 min')
 
-    # Reopen summary link in a fresh page where setup form has default lobby state
+    # Reopen summary link in a fresh page where setup form has default lobby state (in-memory playerStats is empty)
     summary_url = page.url
+    replay_url = summary_url.replace('/summary', '/replay')
     new_page = await page.context.new_page()
     await new_page.goto(summary_url)
     await expect(new_page.locator('#summary-card')).to_be_visible()
+    await expect(new_page.locator('#summary-winner .awards-row')).to_be_visible()
+    await expect(new_page.locator('#summary-winner .awards-row')).to_contain_text(
+        re.compile(r'Speed Demon|Super R', re.IGNORECASE)
+    )
     await expect(new_page.locator('#leaderboard-card')).to_be_visible()
     new_scope_pill = new_page.locator('#leaderboard-scope-pill')
     await expect(new_scope_pill).to_contain_text('Pinpoint (Date)')
@@ -92,7 +101,17 @@ async def test_score_rollup_animation_and_post_game_summary(page: Page) -> None:
     await expect(new_scope_pill).to_contain_text('Pinpoint (Date)')
     await expect(new_scope_pill).to_contain_text('2 min')
 
+    # Verify historical Match Replay view (/game/:id/replay) also reconstructs and renders awards
+    await new_page.goto(replay_url)
+    await expect(new_page.locator('#summary-card')).to_be_visible()
+    await expect(new_page.locator('#summary-winner .awards-row')).to_be_visible()
+    await expect(new_page.locator('#summary-winner .awards-row')).to_contain_text(
+        re.compile(r'Speed Demon|Super R', re.IGNORECASE)
+    )
+
     # Returning to lobby restores the remembered setup for a quick rematch
+    await new_page.goto(summary_url)
+    await expect(new_page.locator('#summary-card')).to_be_visible()
     await new_page.locator('#home-nav-btn').click()
     await expect(new_page.locator('#setup-card')).to_be_visible()
     await expect(new_scope_pill).to_contain_text('2 min')
