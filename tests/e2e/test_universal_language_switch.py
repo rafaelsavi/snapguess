@@ -303,10 +303,12 @@ async def test_universal_scanner_pinpoint_gameplay_and_reveal(page: Page) -> Non
     # 1. Scan Guessing UI
     await assert_universal_dynamic_language_switch(page, 'Pinpoint Guessing UI', min_expected_elements=5)
 
-    # Place a guess on map and submit
+    # Place a guess on map, select a date, and submit
     guess_map = page.locator('#guess-map')
     await expect(guess_map).to_be_visible()
     await guess_map.click(position={'x': 100, 'y': 100})
+    await page.locator('#date-guess-year').select_option('2021')
+    await page.locator('#date-guess-month').select_option('6')
     await page.locator('#submit-answer').click()
 
     # 2. Scan Reveal UI

@@ -171,7 +171,7 @@ export async function loadQuestion() {
   if (shuffleCards) shuffleCards.replaceChildren();
 
   el.submitAnswer.textContent = t("game.submit_btn");
-  getActiveMode()?.setDisabled?.(false);
+  getActiveMode()?.setDisabled?.(true);
   updateSubmitState();
 
   const data = await fetchAndVerifyQuestion();
@@ -193,6 +193,7 @@ export async function loadQuestion() {
 
   const activeMode = getActiveMode();
   activeMode.renderQuestion(data);
+  activeMode?.setDisabled?.(false);
   el.guessingUi.classList.remove("hidden");
   el.revealUi.classList.add("hidden");
   scrollToGameCard("smooth");

@@ -121,6 +121,8 @@ async def test_active_match_reload_recovery(page: Page) -> None:
     await expect(page.locator('#guessing-ui')).to_be_visible()
 
     # 2. Submit answer to reach Reveal screen
+    await page.locator('#date-guess-year').select_option('2021')
+    await page.locator('#date-guess-month').select_option('6')
     await page.locator('#submit-answer').click()
     await expect(page.locator('#reveal-ui')).to_be_visible()
     await expect(page.locator('#leaderboard-card')).to_be_hidden()
