@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -236,6 +236,42 @@ def test_batch_exponential_date_score_same_day_photos() -> None:
     assert score == 100
     assert exact == 3
     assert total == 3
+
+
+def test_batch_exponential_date_score_same_day_distinct_timestamps() -> None:
+    timestamps = {
+        'p1': datetime(2024, 8, 10, 9, 0, 0, tzinfo=UTC),
+        'p2': datetime(2024, 8, 10, 13, 0, 0, tzinfo=UTC),
+        'p3': datetime(2024, 8, 10, 20, 0, 0, tzinfo=UTC),
+    }
+    # 11-hour span -> decay = (11/24) / 6 = ~0.0764 days (~1.83 hours)
+    decay = (11.0 / 24.0) / 6.0
+
+    # Exact chronological order -> 100 pts, 3/3 exact
+    score_ok, exact_ok, total_ok = batch_exponential_date_score(
+        {'p1': 0, 'p2': 1, 'p3': 2}, timestamps, decay_days=decay
+    )
+    assert (score_ok, exact_ok, total_ok) == (100, 3, 3)
+
+    # Complete derangement (0 exact) -> low score
+    score_bad, exact_bad, _ = batch_exponential_date_score({'p1': 2, 'p2': 0, 'p3': 1}, timestamps, decay_days=decay)
+    assert exact_bad == 0
+    assert score_bad < 15
+
+    # Reversed order (middle exact) -> ~33-35 pts, 1/3 exact
+    score_rev, exact_rev, _ = batch_exponential_date_score({'p1': 2, 'p2': 1, 'p3': 0}, timestamps, decay_days=decay)
+    assert exact_rev == 1
+    assert 33 <= score_rev <= 36
+
+
+def test_batch_exponential_date_score_pre_1970_datetimes() -> None:
+    timestamps = {
+        'p1': datetime(1955, 4, 12, 8, 30, 0, tzinfo=UTC),
+        'p2': datetime(1955, 4, 12, 14, 0, 0, tzinfo=UTC),
+        'p3': datetime(1955, 4, 12, 19, 45, 0, tzinfo=UTC),
+    }
+    score, exact, total = batch_exponential_date_score({'p1': 0, 'p2': 1, 'p3': 2}, timestamps, decay_days=0.1)
+    assert (score, exact, total) == (100, 3, 3)
 
 
 def test_batch_exponential_scoring_handles_zero_decay_gracefully() -> None:

@@ -723,7 +723,11 @@ def test_unshuffle_multi_round_game(tmp_path: Path) -> None:
                 'match_id': match_id,
                 'question_id': q_data['question_id'],
                 'unshuffle': [
-                    {'photo_id': p['photo_id'], 'assigned_pin_id': 'A', 'assigned_timeline_index': idx}
+                    {
+                        'photo_id': p['photo_id'],
+                        'assigned_pin_id': q_data['batch_pins'][idx]['pin_id'],
+                        'assigned_timeline_index': idx,
+                    }
                     for idx, p in enumerate(q_data['batch_photos'])
                 ],
             },
@@ -1868,7 +1872,11 @@ def test_unshuffle_local_game_persists_match_rounds(tmp_path: Path) -> None:
                 'match_id': match_id,
                 'question_id': q_data['question_id'],
                 'unshuffle': [
-                    {'photo_id': p['photo_id'], 'assigned_pin_id': 'A', 'assigned_timeline_index': idx}
+                    {
+                        'photo_id': p['photo_id'],
+                        'assigned_pin_id': q_data['batch_pins'][idx]['pin_id'],
+                        'assigned_timeline_index': idx,
+                    }
                     for idx, p in enumerate(q_data['batch_photos'])
                 ],
             },
@@ -1934,3 +1942,125 @@ def test_flag_asset_endpoints_omit_immich_url_in_local_mode(tmp_path: Path) -> N
     ui_cfg = local_client.get('/api/ui-config').json()
     assert ui_cfg['photo_provider'] == 'local'
     assert ui_cfg['immich_web_url'] == ''
+
+
+def test_unshuffle_same_day_timestamps_and_permutation_validation(tmp_path: Path) -> None:
+    """Verify Unshuffle scores same-day timestamps, persists true_timeline_index, and rejects duplicates."""
+    same_day_assets = [
+        make_asset('same-am', latitude=48.8566, longitude=2.3000, captured='2024-08-10T09:00:00Z'),
+        make_asset('same-noon', latitude=48.8566, longitude=2.3205, captured='2024-08-10T13:00:00Z'),
+        make_asset('same-pm', latitude=48.8566, longitude=2.3410, captured='2024-08-10T20:00:00Z'),
+    ]
+    extra_assets = [
+        make_asset(
+            f'extra-{i}',
+            latitude=40.0 + i * 0.5,
+            longitude=-3.0 + i * 0.5,
+            captured=f'2023-0{i + 1}-15T12:00:00Z',
+        )
+        for i in range(6)
+    ]
+    immich = FakeImmichClient([*same_day_assets, *extra_assets])
+    client = build_client(tmp_path, immich)
+    # Mark extra assets as played once so Round 1 draws the 3 unplayed same-day photos
+    client.app.state.metadata_store.record_assets_played([a['id'] for a in extra_assets])
+
+    setup_res = client.post(
+        '/api/game/setup',
+        json=setup_payload(
+            game_mode='unshuffle',
+            round_count=3,
+            location_mode=True,
+            date_mode=True,
+            players=['Alice'],
+        ),
+    )
+    assert setup_res.status_code == 200
+    match_id = setup_res.json()['match_id']
+
+    # Pass extra asset IDs as already played for Round 1 so Round 1 deterministically draws the 3 same-day photos
+    extra_ids = [a['id'] for a in extra_assets]
+    q_data = client.post('/api/question', json={'match_id': match_id, 'played_asset_ids': extra_ids}).json()
+    batch_photos = q_data['batch_photos']
+    pin_ids = [p['pin_id'] for p in q_data['batch_pins']]
+    assert {p['photo_id'] for p in batch_photos} == {'same-am', 'same-noon', 'same-pm'}
+
+    # Duplicate assigned_pin_id must be rejected with 422
+    dup_pin_res = client.post(
+        '/api/answer',
+        json={
+            'match_id': match_id,
+            'question_id': q_data['question_id'],
+            'unshuffle': [
+                {'photo_id': p['photo_id'], 'assigned_pin_id': pin_ids[0], 'assigned_timeline_index': idx}
+                for idx, p in enumerate(batch_photos)
+            ],
+        },
+    )
+    assert dup_pin_res.status_code == 422
+
+    # Duplicate assigned_timeline_index must be rejected with 422
+    dup_slot_res = client.post(
+        '/api/answer',
+        json={
+            'match_id': match_id,
+            'question_id': q_data['question_id'],
+            'unshuffle': [
+                {'photo_id': p['photo_id'], 'assigned_pin_id': pin_ids[idx], 'assigned_timeline_index': 0}
+                for idx, p in enumerate(batch_photos)
+            ],
+        },
+    )
+    assert dup_slot_res.status_code == 422
+
+    # Submit completely reversed chronological order on same-day photos (noon=1 exact, am/pm swapped)
+    reversed_slots = {'same-am': 2, 'same-noon': 1, 'same-pm': 0}
+    ans_res = client.post(
+        '/api/answer',
+        json={
+            'match_id': match_id,
+            'question_id': q_data['question_id'],
+            'unshuffle': [
+                {
+                    'photo_id': p['photo_id'],
+                    'assigned_pin_id': pin_ids[idx],
+                    'assigned_timeline_index': reversed_slots[p['photo_id']],
+                }
+                for idx, p in enumerate(batch_photos)
+            ],
+        },
+    )
+    assert ans_res.status_code == 200
+
+    reveal = client.post('/api/round/result', json={'match_id': match_id, 'round_number': 1}).json()
+    # Must NOT award 100 pts for reversed same-day photos (~33-36 pts for middle photo only)
+    assert 30 <= reveal['results'][0]['date_score'] <= 40
+
+    rank_by_id = {item['photo_id']: item['true_timeline_index'] for item in reveal['batch_reveal']}
+    assert rank_by_id == {'same-am': 0, 'same-noon': 1, 'same-pm': 2}
+    assert all(item['actual_datetime'] is not None for item in reveal['batch_reveal'])
+
+    # Complete rounds 2 and 3 so match replay is recorded to SQLite
+    played_ids = [p['photo_id'] for p in batch_photos]
+    for _ in range(2):
+        q_next = client.post('/api/question', json={'match_id': match_id, 'played_asset_ids': played_ids}).json()
+        next_pins = [p['pin_id'] for p in q_next['batch_pins']]
+        a_next = client.post(
+            '/api/answer',
+            json={
+                'match_id': match_id,
+                'question_id': q_next['question_id'],
+                'unshuffle': [
+                    {'photo_id': p['photo_id'], 'assigned_pin_id': next_pins[idx], 'assigned_timeline_index': idx}
+                    for idx, p in enumerate(q_next['batch_photos'])
+                ],
+            },
+        )
+        assert a_next.status_code == 200
+        played_ids.extend(p['photo_id'] for p in q_next['batch_photos'])
+
+    # Replay preserves true_timeline_index for exact same-day reveal sorting
+    replay = client.app.state.leaderboard_store.get_match_replay(match_id)
+    assert replay is not None
+    replay_ranks = {p.asset_id: p.true_timeline_index for p in replay.rounds_data[0].batch_photos}
+    assert replay_ranks == {'same-am': 0, 'same-noon': 1, 'same-pm': 2}

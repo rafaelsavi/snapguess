@@ -1126,6 +1126,42 @@ def test_reusable_base_models_and_pinpoint_structures() -> None:
     assert sub_shuffle.unshuffle is not None
     assert len(sub_shuffle.unshuffle) == 1
 
+    # Multiple None pin/timeline slots remain valid (e.g., partial timeout submissions)
+    partial_timeout = BaseAnswerSubmission(
+        unshuffle=[
+            UnshuffleAnswerItem(photo_id='p1', assigned_pin_id=None, assigned_timeline_index=None),
+            UnshuffleAnswerItem(photo_id='p2', assigned_pin_id='A', assigned_timeline_index=None),
+            UnshuffleAnswerItem(photo_id='p3', assigned_pin_id=None, assigned_timeline_index=None),
+        ],
+        timed_out=True,
+    )
+    assert partial_timeout.unshuffle is not None and len(partial_timeout.unshuffle) == 3
+
+    # Duplicate photo_id, assigned_pin_id, and assigned_timeline_index are rejected
+    with pytest.raises(ValidationError, match='duplicate photo_id'):
+        BaseAnswerSubmission(
+            unshuffle=[
+                UnshuffleAnswerItem(photo_id='p1', assigned_pin_id='A', assigned_timeline_index=0),
+                UnshuffleAnswerItem(photo_id='p1', assigned_pin_id='B', assigned_timeline_index=1),
+            ]
+        )
+
+    with pytest.raises(ValidationError, match='same pin_id'):
+        BaseAnswerSubmission(
+            unshuffle=[
+                UnshuffleAnswerItem(photo_id='p1', assigned_pin_id='A', assigned_timeline_index=0),
+                UnshuffleAnswerItem(photo_id='p2', assigned_pin_id='A', assigned_timeline_index=1),
+            ]
+        )
+
+    with pytest.raises(ValidationError, match='same timeline slot'):
+        BaseAnswerSubmission(
+            unshuffle=[
+                UnshuffleAnswerItem(photo_id='p1', assigned_pin_id='A', assigned_timeline_index=1),
+                UnshuffleAnswerItem(photo_id='p2', assigned_pin_id='B', assigned_timeline_index=1),
+            ]
+        )
+
 
 def test_round_data_and_question_state_delegation() -> None:
     from datetime import date, datetime, timezone

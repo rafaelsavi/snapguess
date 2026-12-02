@@ -733,6 +733,22 @@ class BaseAnswerSubmission(BaseModel):
     timed_out: bool = False
     time_taken_seconds: float | None = Field(default=None, ge=0.0)
 
+    @model_validator(mode='after')
+    def validate_unshuffle_permutation(self) -> BaseAnswerSubmission:
+        if self.unshuffle is not None:
+            photo_ids = [item.photo_id for item in self.unshuffle]
+            if len(photo_ids) != len(set(photo_ids)):
+                raise ValueError('unshuffle cannot contain duplicate photo_id entries')
+            pin_ids = [item.assigned_pin_id for item in self.unshuffle if item.assigned_pin_id is not None]
+            if len(pin_ids) != len(set(pin_ids)):
+                raise ValueError('unshuffle cannot assign multiple photos to the same pin_id')
+            slots = [
+                item.assigned_timeline_index for item in self.unshuffle if item.assigned_timeline_index is not None
+            ]
+            if len(slots) != len(set(slots)):
+                raise ValueError('unshuffle cannot assign multiple photos to the same timeline slot')
+        return self
+
 
 class AnswerRequest(BaseAnswerSubmission):
     """Player guess submission payload containing location, date, or batch shuffle assignments."""
@@ -792,6 +808,8 @@ class BatchRevealItem(GroundTruthLocationDate):
 
     photo_id: str = Field(min_length=1)
     true_pin_id: str | None = None
+    true_timeline_index: int | None = Field(default=None, ge=0)
+    actual_datetime: datetime | None = None
 
 
 class PinpointReveal(GroundTruthLocationDate):
@@ -1055,6 +1073,7 @@ class MatchReplayBatchPhoto(BaseModel):
 
     asset_id: str
     true_pin_id: str | None = None
+    true_timeline_index: int | None = Field(default=None, ge=0)
     media_url: str | None = None
     actual_latitude: float | None = None
     actual_longitude: float | None = None

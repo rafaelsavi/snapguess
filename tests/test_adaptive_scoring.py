@@ -12,10 +12,14 @@ from src.scoring import (
     DATE_MIN_DECAY_DAYS,
     LOCATION_MAX_DECAY_KM,
     LOCATION_MIN_DECAY_KM,
+    UNSHUFFLE_MIN_DECAY_DAYS,
+    UNSHUFFLE_MIN_DECAY_KM,
     batch_exponential_date_score,
     batch_exponential_location_score,
     calculate_date_decay,
     calculate_location_decay,
+    calculate_unshuffle_date_decay,
+    calculate_unshuffle_location_decay,
     haversine_km,
     pinpoint_location_score,
 )
@@ -276,3 +280,42 @@ def test_decay_logging_location_and_date(caplog: pytest.LogCaptureFixture) -> No
         'Temporal decay calculation: inputs=[pool_size=2' in r.message and 'output=[decay_days=' in r.message
         for r in caplog.records
     )
+
+
+def test_unshuffle_decay_walking_tour_vacation_and_same_day() -> None:
+    """Verify Unshuffle uses finer spatial/temporal floors so trips and city walks differentiate wrong orders."""
+    # 1. Single-city walking tour (~3.0 km diagonal, pins ~1.5 km apart)
+    walk = [
+        _make_answer(48.8566, 2.3000, '2024-06-01T09:00:00Z'),
+        _make_answer(48.8566, 2.3205, '2024-06-06T13:00:00Z'),
+        _make_answer(48.8566, 2.3410, '2024-06-12T20:00:00Z'),
+    ]
+    loc_decay = calculate_unshuffle_location_decay(walk)
+    assert UNSHUFFLE_MIN_DECAY_KM <= loc_decay < 1.0
+
+    photo_coords = {'p1': (48.8566, 2.3000), 'p2': (48.8566, 2.3205), 'p3': (48.8566, 2.3410)}
+    pin_coords = {'A': (48.8566, 2.3000), 'B': (48.8566, 2.3205), 'C': (48.8566, 2.3410)}
+    true_pins = {'p1': 'A', 'p2': 'B', 'p3': 'C'}
+    deranged_score, exact_pins, _ = batch_exponential_location_score(
+        {'p1': 'B', 'p2': 'C', 'p3': 'A'}, true_pins, pin_coords, photo_coords, decay_km=loc_decay
+    )
+    assert exact_pins == 0
+    assert deranged_score < 15
+
+    # 2. 11-day vacation: reverse order [Day 12, Day 6, Day 1] only earns middle slot (~33-36), not 80
+    dt_decay = calculate_unshuffle_date_decay(walk)
+    assert 1.5 <= dt_decay <= 2.2
+    walk_ts = {f'p{i + 1}': walk[i].capture_datetime for i in range(3)}
+    rev_score, rev_exact, _ = batch_exponential_date_score({'p1': 2, 'p2': 1, 'p3': 0}, walk_ts, decay_days=dt_decay)
+    assert rev_exact == 1
+    assert 33 <= rev_score <= 36
+
+    # 3. Same-day outing (morning, lunch, evening) uses sub-day decay down to UNSHUFFLE_MIN_DECAY_DAYS
+    same_day = [
+        _make_answer(48.8566, 2.3000, '2024-08-10T09:00:00Z'),
+        _make_answer(48.8576, 2.3010, '2024-08-10T13:00:00Z'),
+        _make_answer(48.8586, 2.3020, '2024-08-10T20:00:00Z'),
+    ]
+    same_day_decay = calculate_unshuffle_date_decay(same_day)
+    assert UNSHUFFLE_MIN_DECAY_DAYS <= same_day_decay < 0.1
+    assert calculate_unshuffle_location_decay(same_day[:2]) == UNSHUFFLE_MIN_DECAY_KM

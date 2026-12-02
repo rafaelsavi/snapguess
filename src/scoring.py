@@ -6,7 +6,7 @@ import math
 from calendar import monthrange
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, TypeVar
 
@@ -55,6 +55,43 @@ DATE_MIN_DECAY_DAYS: float = 30.0
 
 # Maximum ceiling clamp for multi-decade family archives (500 days / ~16 months).
 DATE_MAX_DECAY_DAYS: float = 500.0
+
+# ---------------------------------------------------------------------------
+# Unshuffle Batch Scoring Constants
+# ---------------------------------------------------------------------------
+# Unshuffle displays all 3 true map pins and asks players to match/order photos within the batch,
+# requiring finer spatial and sub-day temporal floors than blind Pinpoint world/month guessing.
+UNSHUFFLE_LOCATION_SPAN_RATIO: float = 6.0
+UNSHUFFLE_MIN_DECAY_KM: float = 0.2  # 200m floor (batch selection enforces >= 100m spacing)
+UNSHUFFLE_DATE_SPAN_RATIO: float = 6.0
+UNSHUFFLE_MIN_DECAY_DAYS: float = round(1.0 / 144.0, 6)  # ~10 minutes floor (batch selection enforces >= 60s)
+
+_TEMPORAL_REF = datetime(1, 1, 1, tzinfo=UTC)
+
+
+def _normalize_temporal_seconds(val: datetime | date | None) -> float | None:
+    """Convert a datetime or date to monotonic UTC seconds since 0001-01-01 (safe for pre-1970 dates)."""
+    if val is None:
+        return None
+    if isinstance(val, datetime):
+        norm = val.replace(tzinfo=UTC) if val.tzinfo is None else val.astimezone(UTC)
+        return (norm - _TEMPORAL_REF).total_seconds()
+    return (datetime(val.year, val.month, val.day, tzinfo=UTC) - _TEMPORAL_REF).total_seconds()
+
+
+def rank_unshuffle_assets_by_time(batch_assets: Sequence[Any]) -> dict[str, int]:
+    """Return deterministic 0-based chronological rank map for an Unshuffle batch using full timestamps."""
+    sorted_assets = sorted(
+        batch_assets,
+        key=lambda a: (
+            _normalize_temporal_seconds(
+                getattr(a.answer, 'capture_datetime', None) or getattr(a.answer, 'capture_date', None)
+            )
+            or -1.0,
+            str(a.asset_id),
+        ),
+    )
+    return {str(a.asset_id): idx for idx, a in enumerate(sorted_assets)}
 
 
 PoolItem: TypeAlias = 'AssetAnswer | HasAnswer | Any'
@@ -348,6 +385,54 @@ def calculate_date_decay(
     return decay_days
 
 
+def calculate_unshuffle_location_decay(
+    pool: Sequence[PoolItem] | Mapping[str, PoolItem] | Iterable[PoolItem] | None,
+) -> float:
+    """Calculate Unshuffle batch spatial decay (km) with neighborhood-scale 200m floor."""
+    return calculate_location_decay(
+        pool,
+        span_ratio=UNSHUFFLE_LOCATION_SPAN_RATIO,
+        min_decay_km=UNSHUFFLE_MIN_DECAY_KM,
+        max_decay_km=LOCATION_MAX_DECAY_KM,
+    )
+
+
+def calculate_unshuffle_date_decay(
+    pool: Sequence[PoolItem] | Mapping[str, PoolItem] | Iterable[PoolItem] | None,
+    *,
+    span_ratio: float = UNSHUFFLE_DATE_SPAN_RATIO,
+    min_decay_days: float = UNSHUFFLE_MIN_DECAY_DAYS,
+    max_decay_days: float = DATE_MAX_DECAY_DAYS,
+) -> float:
+    """Calculate Unshuffle batch temporal decay (days) using full capture_datetime precision."""
+    if not pool:
+        return max_decay_days
+
+    raw_items = pool.values() if isinstance(pool, Mapping) else pool
+    answers = [_extract_answer(item) for item in raw_items]
+    timestamps = [
+        ts
+        for ans in answers
+        if (
+            ts := _normalize_temporal_seconds(
+                getattr(ans, 'capture_datetime', None) or getattr(ans, 'capture_date', None)
+            )
+        )
+        is not None
+    ]
+
+    if len(timestamps) < 2:
+        return max_decay_days
+
+    min_ts, max_ts = _percentile_bounds(timestamps)
+    span_days = max(0.0, (max_ts - min_ts) / 86400.0)
+    if span_days <= 0.0:
+        return min_decay_days
+
+    scaled_decay = span_days / span_ratio
+    return max(min_decay_days, min(max_decay_days, round(scaled_decay, 6)))
+
+
 def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """Calculate the great-circle distance between two GPS coordinates in kilometers."""
     earth_radius_km = 6371.0
@@ -567,21 +652,22 @@ def batch_exponential_location_score(
 
 def batch_exponential_date_score(
     assigned_timeline: Mapping[str, int | None],
-    photo_dates: Mapping[str, date | None],
+    photo_dates: Mapping[str, datetime | date | None],
     *,
     decay_days: float = DATE_MAX_DECAY_DAYS,
     max_points: int = SCORE_MAX_POINTS,
 ) -> tuple[int, int, int]:
     """Calculate Unshuffle date score using batch-adaptive exponential temporal decay.
 
-    Ranks the batch's photos chronologically to determine the true target date for each timeline slot.
-    For each photo placed in slot s, calculates the day error Delta D = |actual_date - slot_target_date|.
+    Ranks the batch's photos chronologically (using full capture_datetime timestamps when provided)
+    to determine the true target timestamp for each timeline slot.
+    For each photo placed in slot s, calculates fractional day error Delta D = |actual_ts - slot_target_ts| / 86400.
     Points are allocated equally (max_points / N per photo) and scaled exponentially:
     pts_i = (max_points / N) * exp(-Delta D / decay_days).
 
     Args:
         assigned_timeline: Mapping of photo_id -> assigned timeline index (0 to N-1, or None).
-        photo_dates: Mapping of photo_id -> capture_date.
+        photo_dates: Mapping of photo_id -> capture_datetime or capture_date.
         decay_days: Temporal decay in days (from pool or batch bounds).
         max_points: Maximum score points achievable for the batch (default 100).
 
@@ -593,29 +679,33 @@ def batch_exponential_date_score(
     if total_photos <= 0:
         return 0, 0, 0
 
-    effective_decay_days = max(0.001, decay_days)
+    effective_decay_days = max(0.0001, decay_days)
 
-    # Sort photos chronologically to determine target date for each timeline slot 0..N-1
-    sorted_photo_ids = sorted(photo_dates.keys(), key=lambda pid: photo_dates[pid] or date.min)
-    slot_target_dates = [photo_dates[pid] or date.min for pid in sorted_photo_ids]
+    normalized_seconds: dict[str, float] = {
+        pid: (ts if (ts := _normalize_temporal_seconds(val)) is not None else -1.0) for pid, val in photo_dates.items()
+    }
+
+    # Sort photos chronologically to determine target timestamp for each timeline slot 0..N-1
+    sorted_photo_ids = sorted(photo_dates.keys(), key=lambda pid: (normalized_seconds[pid], pid))
+    slot_target_seconds = [normalized_seconds[pid] for pid in sorted_photo_ids]
     true_rank_map = {pid: idx for idx, pid in enumerate(sorted_photo_ids)}
 
     points_per_photo = max_points / total_photos
     total_points = 0.0
     exact_matches = 0
 
-    for photo_id, actual_date in photo_dates.items():
+    for photo_id in photo_dates:
         assigned_slot = assigned_timeline.get(photo_id)
         if assigned_slot is None or assigned_slot < 0 or assigned_slot >= total_photos:
             continue
 
-        p_date = actual_date or date.min
-        target_date = slot_target_dates[assigned_slot]
+        p_sec = normalized_seconds[photo_id]
+        target_sec = slot_target_seconds[assigned_slot]
 
-        if assigned_slot == true_rank_map.get(photo_id) or p_date == target_date:
+        if assigned_slot == true_rank_map.get(photo_id) or abs(p_sec - target_sec) < 1e-6:
             exact_matches += 1
 
-        diff_days = abs((p_date - target_date).days)
+        diff_days = abs(p_sec - target_sec) / 86400.0
         photo_score = points_per_photo * math.exp(-diff_days / effective_decay_days)
         total_points += photo_score
 
@@ -709,6 +799,7 @@ class UnshufflePhotoBreakdown:
     location_points: int | None
     date_points: int | None
     photo_score: int
+    true_timeline_index: int | None = None
 
 
 def apportion_unshuffle_photo_scores(
@@ -737,9 +828,22 @@ def apportion_unshuffle_photo_scores(
 
     pin_by_id = {str(bp['pin_id']): bp for bp in pins}
     true_pin_map = {str(bp['true_asset_id']): str(bp['pin_id']) for bp in pins}
-    sorted_by_date = sorted(batch_assets, key=lambda a: a.answer.capture_date or date.min, reverse=False)
-    true_rank_map = {a.asset_id: idx for idx, a in enumerate(sorted_by_date)}
-    slot_target_dates = [a.answer.capture_date or date.min for a in sorted_by_date]
+    asset_seconds = {
+        str(a.asset_id): (
+            ts
+            if (
+                ts := _normalize_temporal_seconds(
+                    getattr(a.answer, 'capture_datetime', None) or getattr(a.answer, 'capture_date', None)
+                )
+            )
+            is not None
+            else -1.0
+        )
+        for a in batch_assets
+    }
+    sorted_by_date = sorted(batch_assets, key=lambda a: (asset_seconds[str(a.asset_id)], str(a.asset_id)))
+    true_rank_map = {str(a.asset_id): idx for idx, a in enumerate(sorted_by_date)}
+    slot_target_seconds = [asset_seconds[str(a.asset_id)] for a in sorted_by_date]
     per_photo_pts = max_points / total_photos
 
     raw_loc_scores: list[float] = []
@@ -794,15 +898,21 @@ def apportion_unshuffle_photo_scores(
         d_days: int | None = None
         is_correct_date: int | None = None
         if date_mode:
-            p_date = ba.answer.capture_date or date.min
+            p_sec = asset_seconds[str(ba.asset_id)]
             if assigned_timeline_index is not None and 0 <= assigned_timeline_index < total_photos:
-                target_date = slot_target_dates[assigned_timeline_index]
-                delta_days = abs((p_date - target_date).days)
-                d_days = delta_days
+                target_sec = slot_target_seconds[assigned_timeline_index]
+                delta_days_float = abs(p_sec - target_sec) / 86400.0
+                d_days = round(delta_days_float)
                 is_correct_date = (
-                    1 if (assigned_timeline_index == true_rank_map.get(ba.asset_id) or p_date == target_date) else 0
+                    1
+                    if (
+                        assigned_timeline_index == true_rank_map.get(str(ba.asset_id)) or abs(p_sec - target_sec) < 1e-6
+                    )
+                    else 0
                 )
-                raw_dt = per_photo_pts * math.exp(-delta_days / decay_days) if (decay_days and decay_days > 0) else 0.0
+                raw_dt = (
+                    per_photo_pts * math.exp(-delta_days_float / decay_days) if (decay_days and decay_days > 0) else 0.0
+                )
             else:
                 is_correct_date = 0
                 raw_dt = 0.0
@@ -851,6 +961,7 @@ def apportion_unshuffle_photo_scores(
                 location_points=loc_pts,
                 date_points=dt_pts,
                 photo_score=(loc_pts or 0) + (dt_pts or 0),
+                true_timeline_index=true_rank_map.get(str(ba.asset_id)),
             )
         )
     return breakdowns

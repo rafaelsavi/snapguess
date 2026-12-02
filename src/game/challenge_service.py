@@ -33,12 +33,15 @@ from src.scoring import (
     batch_exponential_location_score,
     calculate_date_decay,
     calculate_location_decay,
+    calculate_unshuffle_date_decay,
+    calculate_unshuffle_location_decay,
     date_diff_days,
     date_diff_months,
     date_diff_parts,
     haversine_km,
     pinpoint_date_score,
     pinpoint_location_score,
+    rank_unshuffle_assets_by_time,
 )
 from src.storage.challenge import ChallengeStore
 from src.storage.leaderboard import LeaderboardStore
@@ -194,8 +197,10 @@ class ChallengeService:
                 pins = generate_batch_pins(batch_assets, location_mode=setup.location_mode)
                 r_key = str(round_idx)
                 batch_pins[r_key] = pins
-                batch_loc_decays[r_key] = calculate_location_decay(batch_assets) if setup.location_mode else None
-                batch_date_decays[r_key] = calculate_date_decay(batch_assets) if setup.date_mode else None
+                batch_loc_decays[r_key] = (
+                    calculate_unshuffle_location_decay(batch_assets) if setup.location_mode else None
+                )
+                batch_date_decays[r_key] = calculate_unshuffle_date_decay(batch_assets) if setup.date_mode else None
             config['batch_pins'] = batch_pins
             config['batch_location_decay_km'] = batch_loc_decays
             config['batch_date_decay_days'] = batch_date_decays
@@ -611,7 +616,7 @@ class ChallengeService:
             for bp in raw_pins
         }
         photo_coords = {ba.asset_id: (ba.answer.latitude, ba.answer.longitude) for ba in batch_assets}
-        photo_dates = {ba.asset_id: ba.answer.capture_date for ba in batch_assets}
+        photo_dates = {ba.asset_id: (ba.answer.capture_datetime or ba.answer.capture_date) for ba in batch_assets}
 
         # Resolve per-round batch decay (matching Local Unshuffle), falling back to dynamic batch computation
         r_key = str(body.round_index)
@@ -620,12 +625,12 @@ class ChallengeService:
         round_loc_decay = (
             float(batch_loc_map[r_key])
             if (location_mode and batch_loc_map.get(r_key) is not None)
-            else (calculate_location_decay(batch_assets) if location_mode else None)
+            else (calculate_unshuffle_location_decay(batch_assets) if location_mode else None)
         )
         round_date_decay = (
             float(batch_date_map[r_key])
             if (date_mode and batch_date_map.get(r_key) is not None)
-            else (calculate_date_decay(batch_assets) if date_mode else None)
+            else (calculate_unshuffle_date_decay(batch_assets) if date_mode else None)
         )
 
         # Location scoring via batch exponential decay
@@ -696,6 +701,7 @@ class ChallengeService:
                 assigned_pin_id=item.assigned_pin_id,
                 assigned_timeline_index=item.assigned_timeline_index,
                 true_pin_id=item.true_pin_id,
+                true_timeline_index=item.true_timeline_index,
             )
 
         self.leaderboard_store.record_match_round(
@@ -734,13 +740,16 @@ class ChallengeService:
 
         updated = self.challenge_store.get_player_session(session['session_token'])
 
+        true_rank_map = rank_unshuffle_assets_by_time(batch_assets)
         batch_reveal = [
             BatchRevealItem(
                 photo_id=ba.asset_id,
                 true_pin_id=true_pin_map.get(ba.asset_id),
+                true_timeline_index=true_rank_map.get(ba.asset_id),
                 actual_latitude=ba.answer.latitude,
                 actual_longitude=ba.answer.longitude,
                 actual_date=ba.answer.capture_date,
+                actual_datetime=ba.answer.capture_datetime,
                 actual_year=ba.answer.capture_date.year if ba.answer.capture_date else None,
                 actual_month=ba.answer.capture_date.month if ba.answer.capture_date else None,
                 actual_city=ba.answer.city,

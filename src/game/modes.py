@@ -27,14 +27,15 @@ from src.models import (
 from src.scoring import (
     batch_exponential_date_score,
     batch_exponential_location_score,
-    calculate_date_decay,
-    calculate_location_decay,
+    calculate_unshuffle_date_decay,
+    calculate_unshuffle_location_decay,
     date_diff_days,
     date_diff_months,
     date_diff_parts,
     haversine_km,
     pinpoint_date_score,
     pinpoint_location_score,
+    rank_unshuffle_assets_by_time,
 )
 from src.storage.metadata import MetadataStore
 from src.storage.session import (
@@ -458,7 +459,7 @@ class UnshuffleEngine(BaseGameModeEngine):
             for bp in batch_pins
         }
         photo_coords = {ba.asset_id: (ba.answer.latitude, ba.answer.longitude) for ba in batch_assets}
-        photo_dates = {ba.asset_id: ba.answer.capture_date for ba in batch_assets}
+        photo_dates = {ba.asset_id: (ba.answer.capture_datetime or ba.answer.capture_date) for ba in batch_assets}
 
         assigned_pins = {ans.photo_id: ans.assigned_pin_id for ans in answers}
         assigned_timeline = {ans.photo_id: ans.assigned_timeline_index for ans in answers}
@@ -473,7 +474,7 @@ class UnshuffleEngine(BaseGameModeEngine):
         ]
 
         if state.setup.location_mode:
-            decay_km = calculate_location_decay(batch_assets)
+            decay_km = calculate_unshuffle_location_decay(batch_assets)
             location_points, correct_pins, _ = batch_exponential_location_score(
                 assigned_pins=assigned_pins,
                 true_pin_map=true_pin_map,
@@ -487,7 +488,7 @@ class UnshuffleEngine(BaseGameModeEngine):
             decay_km = None
 
         if state.setup.date_mode:
-            decay_days = calculate_date_decay(batch_assets)
+            decay_days = calculate_unshuffle_date_decay(batch_assets)
             date_points, correct_ranks, _ = batch_exponential_date_score(
                 assigned_timeline=assigned_timeline,
                 photo_dates=photo_dates,
@@ -499,12 +500,12 @@ class UnshuffleEngine(BaseGameModeEngine):
             decay_days = None
 
         loc_desc = (
-            f'{location_points}pts ({correct_pins}/{len(batch_assets)} exact, decay={decay_km:.1f}km)'
+            f'{location_points}pts ({correct_pins}/{len(batch_assets)} exact, decay={decay_km:.2f}km)'
             if state.setup.location_mode and decay_km is not None
             else 'N/A'
         )
         date_desc = (
-            f'{date_points}pts ({correct_ranks}/{len(batch_assets)} exact, decay={decay_days:.1f}d)'
+            f'{date_points}pts ({correct_ranks}/{len(batch_assets)} exact, decay={decay_days:.3f}d)'
             if state.setup.date_mode and decay_days is not None
             else 'N/A'
         )
@@ -540,13 +541,16 @@ class UnshuffleEngine(BaseGameModeEngine):
         batch_reveal = None
         if reference.round_data.assets:
             true_pin_map = {bp['true_asset_id']: bp['pin_id'] for bp in reference.round_data.pins}
+            true_rank_map = rank_unshuffle_assets_by_time(reference.round_data.assets)
             batch_reveal = [
                 BatchRevealItem(
                     photo_id=ba.asset_id,
                     true_pin_id=true_pin_map.get(ba.asset_id),
+                    true_timeline_index=true_rank_map.get(ba.asset_id),
                     actual_latitude=ba.answer.latitude,
                     actual_longitude=ba.answer.longitude,
                     actual_date=ba.answer.capture_date,
+                    actual_datetime=ba.answer.capture_datetime,
                     actual_year=ba.answer.capture_date.year if ba.answer.capture_date else None,
                     actual_month=ba.answer.capture_date.month if ba.answer.capture_date else None,
                     actual_city=ba.answer.city,

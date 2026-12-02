@@ -1949,8 +1949,8 @@ def test_challenge_unshuffle_uses_per_round_batch_decay_matching_local_mode(tmp_
     assert ch_record is not None
     cfg = ch_record['config']
     assert cfg['location_decay_km'] == 200.0
-    assert cfg['batch_location_decay_km']['0'] < 20.0
-    assert cfg['batch_date_decay_days']['0'] < 50.0
+    assert cfg['batch_location_decay_km']['0'] < 2.0
+    assert cfg['batch_date_decay_days']['0'] < 5.0
 
     start = client.post(f'/play/api/{token}/start', json={'player_name': 'Alice'}).json()
     p_token = start['session_token']
@@ -1961,6 +1961,25 @@ def test_challenge_unshuffle_uses_per_round_batch_decay_matching_local_mode(tmp_
     raw_pins = cfg['batch_pins']['0']
     true_pin_by_asset = {str(p['true_asset_id']): str(p['pin_id']) for p in raw_pins}
     ordered_true_pins = [true_pin_by_asset[pid] for pid in photo_ids]
+    # Duplicate assigned_pin_id is rejected with 422
+    dup_res = client.post(
+        f'/play/api/{token}/answer',
+        headers={'X-Player-Token': p_token},
+        json={
+            'round_index': 0,
+            'time_taken_seconds': 8.0,
+            'unshuffle': [
+                {
+                    'photo_id': photo_ids[idx],
+                    'assigned_pin_id': ordered_true_pins[0],
+                    'assigned_timeline_index': idx,
+                }
+                for idx in range(3)
+            ],
+        },
+    )
+    assert dup_res.status_code == 422
+
     # Derange all 3 Paris pins so 0/3 pins are exact (~3.5-4.5 km off each)
     deranged_pins = [ordered_true_pins[1], ordered_true_pins[2], ordered_true_pins[0]]
 
@@ -1983,5 +2002,10 @@ def test_challenge_unshuffle_uses_per_round_batch_decay_matching_local_mode(tmp_
     assert ans0.status_code == 200
     ans_data = ans0.json()
     # Under pool-wide 200km decay, deranging 3.5km pins would have scored 98/100;
-    # with per-batch decay, getting 0/3 Paris pins right must score well below 90.
-    assert ans_data['location_score'] < 85
+    # with tuned per-batch Unshuffle decay (~0.9 km), getting 0/3 Paris pins right scores very low.
+    assert ans_data['location_score'] < 15
+    assert {b['photo_id']: b['true_timeline_index'] for b in ans_data['batch_reveal']} == {
+        'paris-1': 0,
+        'paris-2': 1,
+        'paris-3': 2,
+    }

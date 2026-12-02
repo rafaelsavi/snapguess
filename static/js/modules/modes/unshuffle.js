@@ -761,9 +761,15 @@ export const unshuffleMode = {
 
     // Sort batch items in TRUE chronological order (earliest #1 to latest #N)
     const sortedTrueBatch = [...batchReveal].sort((a, b) => {
-      const dateA = a.actual_date ? new Date(a.actual_date).getTime() : 0;
-      const dateB = b.actual_date ? new Date(b.actual_date).getTime() : 0;
-      return dateA - dateB;
+      if (typeof a.true_timeline_index === "number" && typeof b.true_timeline_index === "number") {
+        return a.true_timeline_index - b.true_timeline_index;
+      }
+      const tsA = a.actual_datetime || a.actual_date;
+      const tsB = b.actual_datetime || b.actual_date;
+      const dateA = tsA ? new Date(tsA).getTime() : 0;
+      const dateB = tsB ? new Date(tsB).getTime() : 0;
+      if (dateA !== dateB) return dateA - dateB;
+      return String(a.photo_id || a.asset_id || "").localeCompare(String(b.photo_id || b.asset_id || ""));
     });
 
     // Map photo_id to true rank index (0-based)

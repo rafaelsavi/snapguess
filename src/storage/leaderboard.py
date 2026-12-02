@@ -138,6 +138,7 @@ CREATE TABLE IF NOT EXISTS match_round_guesses (
     assigned_pin_id    TEXT,                          -- Pin ID assigned in unshuffle mode
     assigned_timeline_index INTEGER,                  -- Timeline order index assigned in unshuffle mode
     true_pin_id        TEXT,                          -- True pin ID in unshuffle mode ('A', 'B', 'C'...)
+    true_timeline_index INTEGER,                      -- True chronological index in unshuffle mode (0, 1, 2...)
     FOREIGN KEY(match_id) REFERENCES matches(match_id) ON DELETE CASCADE
 );
 
@@ -387,6 +388,7 @@ def _build_round_history_from_guesses(
                     unique_photos[p_id] = {
                         'photo_id': p_id,
                         'true_pin_id': None,
+                        'true_timeline_index': g.get('true_timeline_index'),
                         'actual_latitude': g.get('actual_latitude'),
                         'actual_longitude': g.get('actual_longitude'),
                         'actual_date': g.get('actual_date'),
@@ -395,6 +397,10 @@ def _build_round_history_from_guesses(
                         'actual_city': g.get('actual_city'),
                         'actual_country': g.get('actual_country'),
                     }
+                elif (
+                    unique_photos[p_id].get('true_timeline_index') is None and g.get('true_timeline_index') is not None
+                ):
+                    unique_photos[p_id]['true_timeline_index'] = g.get('true_timeline_index')
             pin_map = resolve_unshuffle_true_pins(r_guesses)
             for p_id, p_entry in unique_photos.items():
                 p_entry['true_pin_id'] = pin_map.get(p_id)
@@ -463,6 +469,8 @@ class LeaderboardStore:
                     conn.execute('ALTER TABLE match_round_guesses ADD COLUMN timed_out INTEGER NOT NULL DEFAULT 0')
                 if 'true_pin_id' not in existing_cols:
                     conn.execute('ALTER TABLE match_round_guesses ADD COLUMN true_pin_id TEXT')
+                if 'true_timeline_index' not in existing_cols:
+                    conn.execute('ALTER TABLE match_round_guesses ADD COLUMN true_timeline_index INTEGER')
             cursor_m = conn.execute('PRAGMA table_info(matches)')
             existing_match_cols = {row[1] for row in cursor_m.fetchall()}
             if existing_match_cols and 'person_names_json' not in existing_match_cols:
@@ -1038,8 +1046,8 @@ class LeaderboardStore:
                             date_diff_days, date_points, round_score,
                             is_correct_location, is_correct_date_order,
                             time_taken_seconds, timed_out, submitted_at,
-                            assigned_pin_id, assigned_timeline_index, true_pin_id
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            assigned_pin_id, assigned_timeline_index, true_pin_id, true_timeline_index
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
                             rg.get('match_id', match_id),
@@ -1069,6 +1077,7 @@ class LeaderboardStore:
                             rg.get('assigned_pin_id'),
                             rg.get('assigned_timeline_index'),
                             rg.get('true_pin_id'),
+                            rg.get('true_timeline_index'),
                         ),
                     )
 
@@ -1623,6 +1632,7 @@ class LeaderboardStore:
         assigned_pin_id: str | None = None,
         assigned_timeline_index: int | None = None,
         true_pin_id: str | None = None,
+        true_timeline_index: int | None = None,
     ) -> None:
         """Persist a single player's guess for a challenge round."""
         clean_player_name = re.sub(r'\s+', ' ', player_name.strip())
@@ -1756,8 +1766,8 @@ class LeaderboardStore:
                     date_diff_days, date_points, round_score,
                     is_correct_location, is_correct_date_order,
                     time_taken_seconds, timed_out, submitted_at,
-                    assigned_pin_id, assigned_timeline_index, true_pin_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    assigned_pin_id, assigned_timeline_index, true_pin_id, true_timeline_index
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     match_id,
@@ -1787,6 +1797,7 @@ class LeaderboardStore:
                     assigned_pin_id,
                     assigned_timeline_index,
                     true_pin_id,
+                    true_timeline_index,
                 ),
             )
 
@@ -3294,6 +3305,7 @@ class LeaderboardStore:
                         unique_pids[pid] = {
                             'asset_id': pid,
                             'true_pin_id': None,
+                            'true_timeline_index': g.get('true_timeline_index'),
                             'media_url': f'{media_prefix}/{pid}',
                             'actual_latitude': g.get('actual_latitude'),
                             'actual_longitude': g.get('actual_longitude'),
@@ -3303,6 +3315,10 @@ class LeaderboardStore:
                             'actual_city': g.get('actual_city'),
                             'actual_country': g.get('actual_country'),
                         }
+                    elif (
+                        unique_pids[pid].get('true_timeline_index') is None and g.get('true_timeline_index') is not None
+                    ):
+                        unique_pids[pid]['true_timeline_index'] = g.get('true_timeline_index')
                 pin_map = resolve_unshuffle_true_pins(r_guesses)
                 for pid, p_data in unique_pids.items():
                     p_data['true_pin_id'] = pin_map.get(pid)
