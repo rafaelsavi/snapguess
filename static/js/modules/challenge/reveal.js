@@ -42,12 +42,23 @@ export const challengeReveal = {
     const pr = result.pinpoint_reveal;
     const pd = result.pinpoint_deviation;
     const isShuffle = (result.game_mode || challengeSession.challengeData.game_mode) === "unshuffle";
+    const isTimedOut = Boolean(result.timed_out);
+    const hasGuessedDate = Boolean(
+      challengeSession.challengeData.date_mode !== false &&
+      (!isTimedOut || state.dateGuessDirty) &&
+      el.dateGuessYear?.value &&
+      el.dateGuessMonth?.value
+    );
+    const includeShuffleTimeline = Boolean(
+      challengeSession.challengeData.date_mode !== false &&
+      (!isTimedOut || state.unshuffleState?.timelineDirty)
+    );
 
     const pinpointPlayerResult = !isShuffle ? {
       guessed_latitude: state.guessedLatLng?.lat ?? null,
       guessed_longitude: state.guessedLatLng?.lng ?? null,
-      guessed_year: el.dateGuessYear ? Number(el.dateGuessYear.value) : null,
-      guessed_month: el.dateGuessMonth ? Number(el.dateGuessMonth.value) : null,
+      guessed_year: hasGuessedDate ? Number(el.dateGuessYear.value) : null,
+      guessed_month: hasGuessedDate ? Number(el.dateGuessMonth.value) : null,
       location_score: result.location_score,
       date_score: result.date_score,
       distance_km: pd?.distance_km ?? null,
@@ -76,12 +87,12 @@ export const challengeReveal = {
           total_score: result.total_score,
           location_score: result.location_score,
           date_score: result.date_score,
-          timed_out: result.timed_out || false,
+          timed_out: isTimedOut,
           pinpoint: pinpointPlayerResult,
           unshuffle_guesses: isShuffle ? (state.unshuffleState?.orderedPhotoIds?.map((pid, idx) => ({
             photo_id: pid,
             assigned_pin_id: state.unshuffleState.pinAssignments[pid] || null,
-            assigned_timeline_index: idx,
+            assigned_timeline_index: includeShuffleTimeline ? idx : null,
           })) || null) : null,
         },
       ],
@@ -307,7 +318,7 @@ export const challengeReveal = {
       if (typeof activeMode.addOpponentReveal === "function") {
         activeMode.addOpponentReveal(el.revealUi, challengeSession.currentRevealData, newOpponents);
       } else {
-        activeMode.renderReveal(el.revealUi, challengeSession.currentRevealData);
+        activeMode.renderReveal(el.revealUi, challengeSession.currentRevealData, true);
       }
 
       // Only notify and flash for live arrivals while on this screen (not past submissions during initial hydration)

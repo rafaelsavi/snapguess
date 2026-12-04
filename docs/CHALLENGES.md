@@ -96,7 +96,7 @@ Grand Reveal Summary (/play/:token/summary)
 
 - Single-player experience matching local game rules (Pinpoint map pin & date picker, or Unshuffle card reordering and pin matching).
 - Local restart buttons are hidden to prevent accidental session abandonment.
-- Turn timer features smooth 60 FPS transitions with audible ticks under 10s. If the timer expires, inputs freeze and zero points are scored cleanly.
+- Turn timer features smooth 60 FPS transitions with audible ticks under 10s. If the timer expires, inputs freeze: any map pins, dates, or timeline orders already set earn partial credit while untouched goals score `0` points, and the round is recorded as timed out.
 
 ### 3. Personal Reveal & Live Social Polling
 

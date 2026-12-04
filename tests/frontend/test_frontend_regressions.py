@@ -3375,3 +3375,9 @@ def test_pinpoint_neutral_date_placeholders_and_submit_gating() -> None:
     # 3. Local question loader keeps inputs disabled during async fetch until renderQuestion resets them
     assert 'getActiveMode()?.setDisabled?.(true);' in game_js
     assert 'activeMode?.setDisabled?.(false);' in game_js
+
+    # 4. Challenge personal reveal guards empty/untouched date & timeline guesses on timeout
+    ch_reveal_js = (JS_DIR / 'modules' / 'challenge' / 'reveal.js').read_text(encoding='utf-8')
+    assert 'guessed_year: hasGuessedDate ? Number(el.dateGuessYear.value) : null' in ch_reveal_js
+    assert 'assigned_timeline_index: includeShuffleTimeline ? idx : null' in ch_reveal_js
+    assert 'activeMode.renderReveal(el.revealUi, challengeSession.currentRevealData, true)' in ch_reveal_js
