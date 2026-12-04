@@ -1,6 +1,16 @@
 import { t } from "../i18n.js";
 import { el, state } from "../state.js";
-import { ensureGuessMap, ensureRevealMap, createPinIcon, createPopPinIcon, toggleMapFullscreen, fitMapToBounds, spawnPinPulseEffect, unregisterActiveMap } from "../maps.js";
+import {
+  ensureGuessMap,
+  ensureRevealMap,
+  createPinIcon,
+  createPopPinIcon,
+  toggleMapFullscreen,
+  fitMapToBounds,
+  spawnPinPulseEffect,
+  unregisterActiveMap,
+  updateSubmitState,
+} from "../maps.js";
 import { renderGuessingModeSettings } from "./common.js";
 import { readGameSettings } from "../game_settings.js";
 import { openPhotoLightbox, isPhotoLightboxOpen, closePhotoLightbox } from "../components/lightbox.js";
@@ -36,12 +46,27 @@ let _pinpointStage = null;
 const EARLIEST_YEAR = 1930;
 const SMART_MAP_MAX_INITIAL_ZOOM = 13;
 
+function syncDatePlaceholderStyles() {
+  if (el.dateGuessYear) {
+    el.dateGuessYear.classList.toggle("is-placeholder", !el.dateGuessYear.value);
+  }
+  if (el.dateGuessMonth) {
+    el.dateGuessMonth.classList.toggle("is-placeholder", !el.dateGuessMonth.value);
+  }
+}
+
 function stepSelectOption(selectEl, direction) {
   if (!selectEl || selectEl.disabled || selectEl.options.length === 0) {
     return;
   }
+  const firstIdx = selectEl.options[0]?.value === "" ? 1 : 0;
+  if (firstIdx >= selectEl.options.length) {
+    return;
+  }
   const current = selectEl.selectedIndex;
-  const next = Math.max(0, Math.min(selectEl.options.length - 1, current + direction));
+  const next = current < firstIdx
+    ? firstIdx
+    : Math.max(firstIdx, Math.min(selectEl.options.length - 1, current + direction));
   if (next === current) {
     return;
   }
@@ -76,18 +101,27 @@ function bindDateWheelScroll(yearSelect, monthSelect) {
         if (monthSelect.disabled) return;
         state.dateGuessDirty = true;
 
+        const firstMonthIdx = monthSelect.options[0]?.value === "" ? 1 : 0;
+        const maxMonthIdx = monthSelect.options.length - 1;
+        if (firstMonthIdx > maxMonthIdx) return;
+
         const currentYear = new Date().getFullYear();
         const deltaDir = event.deltaY > 0 ? -1 : 1;
         const currentMonthIdx = monthSelect.selectedIndex;
-        const maxMonthIdx = monthSelect.options.length - 1;
+
+        if (currentMonthIdx < firstMonthIdx) {
+          monthSelect.selectedIndex = firstMonthIdx;
+          monthSelect.dispatchEvent(new Event("change", { bubbles: true }));
+          return;
+        }
 
         if (deltaDir === 1) {
           if (currentMonthIdx < maxMonthIdx) {
             monthSelect.selectedIndex = currentMonthIdx + 1;
             monthSelect.dispatchEvent(new Event("change", { bubbles: true }));
           } else {
-            const selectedYear = Number(yearSelect.value);
-            if (selectedYear < currentYear) {
+            const selectedYear = yearSelect.value ? Number(yearSelect.value) : null;
+            if (selectedYear !== null && selectedYear < currentYear) {
               yearSelect.value = String(selectedYear + 1);
               renderMonthOptions(false);
               monthSelect.value = "1";
@@ -96,15 +130,16 @@ function bindDateWheelScroll(yearSelect, monthSelect) {
             }
           }
         } else if (deltaDir === -1) {
-          if (currentMonthIdx > 0) {
+          if (currentMonthIdx > firstMonthIdx) {
             monthSelect.selectedIndex = currentMonthIdx - 1;
             monthSelect.dispatchEvent(new Event("change", { bubbles: true }));
           } else {
-            const selectedYear = Number(yearSelect.value);
-            if (selectedYear > EARLIEST_YEAR) {
+            const selectedYear = yearSelect.value ? Number(yearSelect.value) : null;
+            if (selectedYear !== null && selectedYear > EARLIEST_YEAR) {
               yearSelect.value = String(selectedYear - 1);
               renderMonthOptions(false);
-              monthSelect.value = String(monthSelect.options.length);
+              const lastMonthVal = monthSelect.options[monthSelect.options.length - 1]?.value || "12";
+              monthSelect.value = lastMonthVal;
               yearSelect.dispatchEvent(new Event("change", { bubbles: true }));
               monthSelect.dispatchEvent(new Event("change", { bubbles: true }));
             }
@@ -121,6 +156,12 @@ function initDateDropdowns() {
   const currentYear = new Date().getFullYear();
 
   el.dateGuessYear.replaceChildren();
+  const yearPlaceholder = document.createElement("option");
+  yearPlaceholder.value = "";
+  yearPlaceholder.disabled = true;
+  yearPlaceholder.textContent = t("game.select_year");
+  el.dateGuessYear.appendChild(yearPlaceholder);
+
   for (let year = currentYear; year >= EARLIEST_YEAR; year -= 1) {
     const option = document.createElement("option");
     option.value = String(year);
@@ -128,8 +169,9 @@ function initDateDropdowns() {
     el.dateGuessYear.appendChild(option);
   }
 
-  el.dateGuessYear.value = String(currentYear);
-  renderMonthOptions();
+  el.dateGuessYear.value = "";
+  renderMonthOptions(false);
+  syncDatePlaceholderStyles();
 
   bindDateWheelScroll(el.dateGuessYear, el.dateGuessMonth);
 
@@ -146,6 +188,8 @@ function initDateDropdowns() {
       state.dateGuessDirty = true;
       playTapSound();
       renderMonthOptions(true);
+      syncDatePlaceholderStyles();
+      updateSubmitState();
     });
   }
   if (!el.dateGuessMonth.dataset.changeBound) {
@@ -160,6 +204,8 @@ function initDateDropdowns() {
     el.dateGuessMonth.addEventListener("change", () => {
       state.dateGuessDirty = true;
       playTapSound();
+      syncDatePlaceholderStyles();
+      updateSubmitState();
     });
   }
   state.dateGuessDirty = false;
@@ -170,11 +216,17 @@ function renderMonthOptions(keepSelection = true) {
   const now = new Date();
   const currentYear = now.getFullYear();
   const currentMonth = now.getMonth() + 1;
-  const selectedYear = Number(el.dateGuessYear.value);
-  const maxMonth = selectedYear >= currentYear ? currentMonth : 12;
-  const previous = Number(el.dateGuessMonth.value);
+  const selectedYear = el.dateGuessYear.value ? Number(el.dateGuessYear.value) : null;
+  const maxMonth = selectedYear !== null && selectedYear >= currentYear ? currentMonth : 12;
+  const previous = el.dateGuessMonth.value ? Number(el.dateGuessMonth.value) : 0;
 
   el.dateGuessMonth.replaceChildren();
+  const monthPlaceholder = document.createElement("option");
+  monthPlaceholder.value = "";
+  monthPlaceholder.disabled = true;
+  monthPlaceholder.textContent = t("game.select_month");
+  el.dateGuessMonth.appendChild(monthPlaceholder);
+
   for (let month = 1; month <= maxMonth; month += 1) {
     const option = document.createElement("option");
     option.value = String(month);
@@ -188,15 +240,17 @@ function renderMonthOptions(keepSelection = true) {
   }
 
   const keep = keepSelection && previous >= 1 && previous <= maxMonth;
-  el.dateGuessMonth.value = String(keep ? previous : maxMonth);
+  el.dateGuessMonth.value = keep ? String(previous) : "";
+  syncDatePlaceholderStyles();
 }
 
 function resetDateGuess() {
   if (!el.dateGuessYear || !el.dateGuessMonth) return;
-  const now = new Date();
-  el.dateGuessYear.value = String(now.getFullYear());
+  el.dateGuessYear.value = "";
   renderMonthOptions(false);
+  syncDatePlaceholderStyles();
   state.dateGuessDirty = false;
+  updateSubmitState();
 }
 
 function clearRevealAnimation() {
@@ -916,7 +970,10 @@ export const pinpointMode = {
     if (el.dateGuessWrap) {
       const label = el.dateGuessWrap.querySelector("label");
       if (label) label.textContent = t("game.date_guess_label");
+      const yearPlaceholder = el.dateGuessYear?.querySelector('option[value=""]');
+      if (yearPlaceholder) yearPlaceholder.textContent = t("game.select_year");
       renderMonthOptions(true);
     }
+    updateSubmitState();
   },
 };

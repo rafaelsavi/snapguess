@@ -24,6 +24,11 @@
   gap: 0.5rem;
 }
 
+#date-guess-year.is-placeholder,
+#date-guess-month.is-placeholder {
+  color: var(--muted, #64748b);
+}
+
 /* Pinpoint Reveal UI */
 #pinpoint-reveal-ui {
   display: flex;

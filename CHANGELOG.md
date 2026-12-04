@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.6.0] - 2026-12-02
+
+### Changed
+
+- **Explicit Pinpoint Date Selection**: Pinpoint date dropdowns now start each round on neutral **Year** / **Month** placeholders (*Ano* / *Mês* in Portuguese) instead of pre-filling today's date, keeping **Submit Guess** disabled until you intentionally select both values so you never accidentally submit the current month.
+- **Sharper Unshuffle Scoring for Trips & City Walks**: Tuned Unshuffle distance and timeline scaling for focused city walks and short vacation albums while keeping broad multi-year and worldwide rounds forgiving when adjacent pins or nearby dates are swapped.
+
+### Fixed
+
+- **Identical Unshuffle Scoring in Local & Challenge Modes**: Multiplayer Unshuffle challenges now score each round against that round's 3-photo span—matching Local Mode—instead of using a single match-wide scale across all rounds.
+- **Same-Day Chronological Ordering in Unshuffle**: Photos taken on the same calendar day (such as morning, lunch, and evening memories) are now scored, revealed, and replayed using their exact capture times rather than treating every order on the same day as tied.
+- **Round-Transition Input Reset Protection**: Local Pinpoint and Unshuffle controls now remain locked while the next round loads so rapid selections cannot be cleared mid-transition.
+
 ## [4.5.9] - 2026-12-01
 
 ### Fixed

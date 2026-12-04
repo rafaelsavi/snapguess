@@ -2,8 +2,8 @@
 
 SnapGuess awards up to **100 points** for each enabled objective in a round (Location and/or Date). The scoring style depends on the game mode:
 
-- **Pinpoint**: Uses exponential decay—the closer your guess, the more points you get.
-- **Unshuffle**: Uses strict matching—points are split evenly among correctly matched or sequenced photos in the batch.
+- **Pinpoint**: Uses pool-adaptive exponential decay—the closer your guess to the true map location and capture month, the more points you get.
+- **Unshuffle**: Uses batch-adaptive exponential decay—each photo in the 3-photo round earns up to $\frac{100}{3}$ points per enabled goal based on pin distance and full-timestamp chronological proximity.
 
 ---
 
@@ -68,17 +68,18 @@ $$\text{Round Score} = \max\left(0, \min\left(100, \text{round}\left(\frac{100}{
 ### 📍 Location Proximity Scoring
 
 - **Error ($d_i$)**: Physical distance (Haversine in km) between the photo's true location and the assigned map pin's location ($0\text{ km}$ if matched to its exact pin).
-- **Batch Spatial Decay ($\text{decay\_km}$)**: Dynamically calculated from the bounding box diagonal span of the active batch's 3 pins via `calculate_location_decay(batch_assets)`, clamped to $[8.0\text{ km},\; 200.0\text{ km}]$.
+- **Batch Spatial Decay ($\text{decay\_km}$)**: Dynamically calculated from the bounding box diagonal span of the active batch's 3 pins (`UNSHUFFLE_LOCATION_SPAN_RATIO = 6.0`), clamped to $[0.2\text{ km},\; 200.0\text{ km}]$. Because all 3 candidate pins are already visible on the map (and batch selection enforces $\ge 100\text{m}$ separation), the $200\text{m}$ floor keeps single-city walking tours competitive while still forgiving swaps between clustered neighborhood pins in broader matches.
 - **How it feels**:
   - **Exact pin match** ($d = 0\text{ km}$): Earns the full $33.33\text{ pts}$ for that photo.
-  - **Local pin swap in a worldwide match** (e.g., swapping two Paris pins $3\text{ km}$ apart when the round includes Paris, Rome, and Tokyo): In a $200\text{ km}$ decay pool, $\exp(-3/200) \approx 0.985 \rightarrow 32.8\text{ pts}$ each ($\approx 99\text{ pts}$ total round score).
+  - **Local pin swap in a worldwide match** (e.g., swapping two Paris pins $3\text{ km}$ apart when the round includes Paris, Rome, and Tokyo): In a $200\text{ km}$ decay batch, $\exp(-3/200) \approx 0.985 \rightarrow 32.8\text{ pts}$ each ($\approx 99\text{ pts}$ total round score).
+  - **Single-city walking tour** (3 pins $1.5\text{ km}$ apart, $3.0\text{ km}$ diagonal $\rightarrow \text{decay\_km} = 0.5\text{ km}$): Matching all 3 earns $100\text{ pts}$, whereas scrambling all 3 drops near $0\text{--}3\text{ pts}$.
   - **Distant pin swap** (e.g., placing Tokyo photo on a Paris pin, $d = 9700\text{ km}$): $\exp(-9700/200) \approx 0 \rightarrow 0\text{ pts}$ for those slots.
 
 ### 📅 Date Chronological Scoring
 
-- **Error ($\Delta D_i$)**: Time difference in days between the photo placed in slot $i$ and the true capture date of the photo belonging to that chronological slot:
-  $$\Delta D_i = |\text{capture\_date}(\text{placed photo}) - \text{capture\_date}(\text{true photo for slot } i)|$$
-- **Batch Temporal Decay ($\text{decay\_days}$)**: Dynamically calculated from the active batch's timespan via `calculate_date_decay(batch_assets)`, clamped to $[30.0\text{ days},\; 500.0\text{ days}]$.
+- **Error ($\Delta D_i$)**: Fractional day difference (using full `capture_datetime` timestamps down to seconds) between the photo placed in slot $i$ and the true timestamp of the photo belonging to that chronological slot:
+  $$\Delta D_i = \frac{|\text{capture\_datetime}(\text{placed photo}) - \text{capture\_datetime}(\text{true photo for slot } i)|}{86400}$$
+- **Batch Temporal Decay ($\text{decay\_days}$)**: Dynamically calculated from the active batch's timestamp span (`UNSHUFFLE_DATE_SPAN_RATIO = 6.0`), clamped to $[\approx 0.00694\text{ days}\;(10\text{ min}),\; 500.0\text{ days}]$. Sub-day timestamp precision ensures morning/afternoon/evening sequences from the same day and multi-day vacation trips reward true chronological order.
 - **How it feels**:
   - **Exact chronological placement** ($\Delta D = [0, 0, 0]$): Earns $100\text{ pts}$ ($33.33\text{ pts} \times 3$).
   - **Flipping same-week photos in a 10-year album**: If you recognize that a 2014 photo is from a decade ago, but accidentally flip two 2024 photos taken 2 days apart ($\Delta D = 2\text{ days}$ in a $500\text{d}$ decay pool), you lose $< 1\text{ pt}$ ($\approx 99.8\text{ pts}$).
