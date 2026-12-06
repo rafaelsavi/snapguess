@@ -539,6 +539,10 @@ async def test_challenge_opponent_reveal_pin_and_distance_error(page: Page, e2e_
     p1_map = page.locator('#guess-map')
     await expect(p1_map).to_be_visible()
     await p1_map.click(position={'x': 100, 'y': 100})
+    await expect(page.locator('#submit-answer')).to_be_disabled()
+    await page.locator('#date-guess-year').select_option('2021')
+    await page.locator('#date-guess-month').select_option('6')
+    await expect(page.locator('#submit-answer')).to_be_enabled()
     await page.locator('#submit-answer').click()
 
     # Alice is now on reveal screen for Round 1
@@ -559,6 +563,9 @@ async def test_challenge_opponent_reveal_pin_and_distance_error(page: Page, e2e_
     p2_map = page2.locator('#guess-map')
     await expect(p2_map).to_be_visible()
     await p2_map.click(position={'x': 160, 'y': 160})
+    await page2.locator('#date-guess-year').select_option('2021')
+    await page2.locator('#date-guess-month').select_option('6')
+    await expect(page2.locator('#submit-answer')).to_be_enabled()
     await page2.locator('#submit-answer').click()
 
     # Bob is now on reveal screen for Round 1

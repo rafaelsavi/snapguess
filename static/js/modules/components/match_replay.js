@@ -338,9 +338,15 @@ export class UnshuffleReplayStrategy {
     const totalPhotos = batchPhotos.length;
 
     const sortedTrueBatch = [...batchPhotos].sort((a, b) => {
-      const dateA = a.actual_date ? new Date(a.actual_date).getTime() : 0;
-      const dateB = b.actual_date ? new Date(b.actual_date).getTime() : 0;
-      return dateA - dateB;
+      if (typeof a.true_timeline_index === "number" && typeof b.true_timeline_index === "number") {
+        return a.true_timeline_index - b.true_timeline_index;
+      }
+      const tsA = a.actual_datetime || a.actual_date;
+      const tsB = b.actual_datetime || b.actual_date;
+      const dateA = tsA ? new Date(tsA).getTime() : 0;
+      const dateB = tsB ? new Date(tsB).getTime() : 0;
+      if (dateA !== dateB) return dateA - dateB;
+      return String(a.asset_id || a.photo_id || "").localeCompare(String(b.asset_id || b.photo_id || ""));
     });
 
     const trueRankMap = {};

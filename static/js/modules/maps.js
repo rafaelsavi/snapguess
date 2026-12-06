@@ -167,11 +167,17 @@ export function updateSubmitState() {
   }
 
   const needsPin = Boolean(state.currentQuestion && state.currentQuestion.location_mode);
+  const needsDate = Boolean(state.currentQuestion && state.currentQuestion.date_mode);
   const missingPin = needsPin && !state.guessedLatLng;
+  const missingDate = needsDate && (!el.dateGuessYear?.value || !el.dateGuessMonth?.value);
   if (el.submitAnswer) {
-    el.submitAnswer.disabled = !state.currentQuestion || missingPin;
-    if (missingPin) {
+    el.submitAnswer.disabled = !state.currentQuestion || missingPin || missingDate;
+    if (missingPin && missingDate) {
+      el.submitAnswer.title = t("game.pin_and_date_required");
+    } else if (missingPin) {
       el.submitAnswer.title = t("game.pin_required");
+    } else if (missingDate) {
+      el.submitAnswer.title = t("game.date_required");
     } else {
       el.submitAnswer.removeAttribute("title");
     }

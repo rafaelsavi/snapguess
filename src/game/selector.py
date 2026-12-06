@@ -24,6 +24,7 @@ from src.app_logging import LOGGER_MATCH, get_logger
 from src.models import AssetAnswer, MapBounds
 from src.scoring import (
     _circular_percentile_lng_bounds,
+    _normalize_temporal_seconds,
     _percentile_bounds,
     calculate_date_decay,
     calculate_location_decay,
@@ -235,8 +236,9 @@ def is_asset_valid_for_batch(
                 return False
 
         if date_mode and candidate_ans.capture_datetime is not None and sel_ans.capture_datetime is not None:
-            diff_sec = abs((candidate_ans.capture_datetime - sel_ans.capture_datetime).total_seconds())
-            if diff_sec < min_time_sec:
+            cand_sec = _normalize_temporal_seconds(candidate_ans.capture_datetime)
+            sel_sec = _normalize_temporal_seconds(sel_ans.capture_datetime)
+            if cand_sec is not None and sel_sec is not None and abs(cand_sec - sel_sec) < min_time_sec:
                 return False
 
     return True

@@ -402,6 +402,7 @@ Unshuffle Request:
 
 - Returns **acknowledgement only** (`round_complete`, `waiting_for`, etc.) without revealing answers before other players take their turn.
 - A question can be answered once. Subsequent submissions return `409`.
+- In Unshuffle mode, each entry in `unshuffle` must have a unique `photo_id`, and all non-null `assigned_pin_id` and `assigned_timeline_index` values must be unique (`422` on duplicate assignments).
 
 Response:
 
@@ -899,6 +900,8 @@ Request (Unshuffle Mode):
   ]
 }
 ```
+
+- In Unshuffle mode, duplicate `photo_id`, non-null `assigned_pin_id`, or non-null `assigned_timeline_index` entries are rejected with `422`. `batch_reveal` items include `true_pin_id`, `true_timeline_index`, and `actual_datetime` for exact same-day chronological reveal ordering.
 
 Response (`200 OK`):
 

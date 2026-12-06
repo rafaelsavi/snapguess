@@ -38,8 +38,8 @@ from src.models import (
 from src.scoring import (
     accuracy_pct,
     apportion_unshuffle_photo_scores,
-    calculate_date_decay,
-    calculate_location_decay,
+    calculate_unshuffle_date_decay,
+    calculate_unshuffle_location_decay,
     max_possible_score,
 )
 from src.storage.leaderboard import LeaderboardStore
@@ -63,8 +63,8 @@ def extract_round_guesses(state: MatchState) -> list[dict[str, Any]]:
             guess_map = {g['photo_id']: g for g in (q.unshuffle_guesses or [])}
             assigned_pins = {aid: guess_map.get(aid, {}).get('assigned_pin_id') for aid in guess_map}
             assigned_timeline = {aid: guess_map.get(aid, {}).get('assigned_timeline_index') for aid in guess_map}
-            decay_km = calculate_location_decay(q.round_data.assets) if state.setup.location_mode else None
-            decay_days = calculate_date_decay(q.round_data.assets) if state.setup.date_mode else None
+            decay_km = calculate_unshuffle_location_decay(q.round_data.assets) if state.setup.location_mode else None
+            decay_days = calculate_unshuffle_date_decay(q.round_data.assets) if state.setup.date_mode else None
             submitted_at = q.submitted_at or datetime.now(timezone.utc).isoformat()
 
             breakdowns = apportion_unshuffle_photo_scores(
@@ -110,6 +110,7 @@ def extract_round_guesses(state: MatchState) -> list[dict[str, Any]]:
                         'assigned_pin_id': item.assigned_pin_id,
                         'assigned_timeline_index': item.assigned_timeline_index,
                         'true_pin_id': item.true_pin_id,
+                        'true_timeline_index': item.true_timeline_index,
                     }
                 )
         else:
@@ -150,6 +151,7 @@ def extract_round_guesses(state: MatchState) -> list[dict[str, Any]]:
                     'timed_out': bool(q.timed_out),
                     'submitted_at': q.submitted_at or datetime.now(timezone.utc).isoformat(),
                     'true_pin_id': None,
+                    'true_timeline_index': None,
                 }
             )
     return guesses

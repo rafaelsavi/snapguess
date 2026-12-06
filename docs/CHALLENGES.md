@@ -23,7 +23,7 @@ In local matches, exponential decay constants adapt dynamically to the geographi
 - **Location**: $\text{score} = 100 \times e^{-\text{distance\_km} / \text{location\_decay\_km}}$
 - **Date**: $\text{score} = 100 \times e^{-\text{date\_diff\_days} / \text{date\_decay\_days}}$
 
-are computed **once** at challenge creation time from the selected photo pool and frozen into `config_json`. Every participant faces identical mathematical scoring curves and map bounding boxes regardless of when they play.
+are computed **once** at challenge creation time from the selected photo pool (for **Pinpoint**) or from each round's 3-photo batch (for **Unshuffle**, matching Local Mode) and frozen into `config_json`. Every participant faces identical mathematical scoring curves and map bounding boxes regardless of when they play.
 
 ---
 
@@ -96,7 +96,7 @@ Grand Reveal Summary (/play/:token/summary)
 
 - Single-player experience matching local game rules (Pinpoint map pin & date picker, or Unshuffle card reordering and pin matching).
 - Local restart buttons are hidden to prevent accidental session abandonment.
-- Turn timer features smooth 60 FPS transitions with audible ticks under 10s. If the timer expires, inputs freeze and zero points are scored cleanly.
+- Turn timer features smooth 60 FPS transitions with audible ticks under 10s. If the timer expires, inputs freeze: any map pins, dates, or timeline orders already set earn partial credit while untouched goals score `0` points, and the round is recorded as timed out.
 
 ### 3. Personal Reveal & Live Social Polling
 

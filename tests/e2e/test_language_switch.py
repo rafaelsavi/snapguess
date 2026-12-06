@@ -165,10 +165,12 @@ async def test_pinpoint_gameplay_and_reveal_dynamic_language_switch(page: Page) 
     await expect(round_meta).to_contain_text(re.compile(r'Round 1 of'))
     await expect(submit_btn).to_have_text('Submit Guess')
 
-    # Place a guess on the map to enable submit
+    # Place a guess on the map and select a date to enable submit
     guess_map = page.locator('#guess-map')
     await expect(guess_map).to_be_visible()
     await guess_map.click(position={'x': 100, 'y': 100})
+    await page.locator('#date-guess-year').select_option('2021')
+    await page.locator('#date-guess-month').select_option('6')
     await expect(submit_btn).to_be_enabled()
     await submit_btn.click()
 

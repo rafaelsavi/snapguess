@@ -28,7 +28,7 @@ Choose your game settings, then select **🎮 Prepare Game** to start a **Local 
 
 - **Rounds**: Choose **5**, **10**, or **20** rounds per game.
 - **Time per Round**: Set a turn timer: **30s**, **1 min**, **2 min**, **5 min**, or **Unlimited**.
-  - A countdown shows how much time remains. When time runs out, the guess is submitted with no points for that turn.
+  - A countdown shows how much time remains. When time runs out, inputs lock in: any map pins, dates, or timeline orders you already set earn partial credit, while untouched goals score `0` points.
 - **Remembered Settings**: Your game mode, guesses, round count, and timer are remembered for next time.
 
 ### 4. Photo Filters (Optional)

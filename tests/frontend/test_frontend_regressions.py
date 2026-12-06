@@ -3351,3 +3351,39 @@ def test_deterministic_award_stats_reconstruction_and_speed_demon_rules() -> Non
     # 2. Unshuffle increments timedOutCount and timer resets timerTotalSeconds in unlimited mode
     assert 'state.playerStats[pRes.player_name].timedOutCount += 1' in unshuffle_js
     assert 'state.timerTotalSeconds = 0;' in timer_js
+
+
+def test_pinpoint_neutral_date_placeholders_and_submit_gating() -> None:
+    """Verify Pinpoint date dropdowns start on neutral Year/Month placeholders and gate Submit until selected."""
+    pinpoint_js = (JS_DIR / 'modules' / 'modes' / 'pinpoint.js').read_text(encoding='utf-8')
+    maps_js = (JS_DIR / 'modules' / 'maps.js').read_text(encoding='utf-8')
+    game_js = (JS_DIR / 'modules' / 'screens' / 'game.js').read_text(encoding='utf-8')
+
+    # 1. Neutral Year/Month placeholders initialized empty and refreshed on language switch
+    assert 'yearPlaceholder.value = "";' in pinpoint_js
+    assert 'yearPlaceholder.textContent = t("game.select_year");' in pinpoint_js
+    assert 'monthPlaceholder.value = "";' in pinpoint_js
+    assert 'monthPlaceholder.textContent = t("game.select_month");' in pinpoint_js
+    assert 'el.dateGuessYear.value = "";' in pinpoint_js
+    assert 'el.dateGuessMonth.value = keep ? String(previous) : "";' in pinpoint_js
+
+    # 2. Submit button requires explicit Year & Month when date_mode is active
+    assert 'const missingDate = needsDate && (!el.dateGuessYear?.value || !el.dateGuessMonth?.value);' in maps_js
+    assert 'el.submitAnswer.title = t("game.date_required");' in maps_js
+    assert 'el.submitAnswer.title = t("game.pin_and_date_required");' in maps_js
+
+    # 3. Local question loader keeps inputs disabled during async fetch until renderQuestion resets them
+    assert 'getActiveMode()?.setDisabled?.(true);' in game_js
+    assert 'activeMode?.setDisabled?.(false);' in game_js
+
+    # 4. Challenge personal reveal guards empty/untouched date & timeline guesses on timeout
+    ch_reveal_js = (JS_DIR / 'modules' / 'challenge' / 'reveal.js').read_text(encoding='utf-8')
+    assert 'guessed_year: hasGuessedDate ? Number(el.dateGuessYear.value) : null' in ch_reveal_js
+    assert 'assigned_timeline_index: includeShuffleTimeline ? idx : null' in ch_reveal_js
+    assert 'activeMode.renderReveal(el.revealUi, challengeSession.currentRevealData, true)' in ch_reveal_js
+
+    # 5. Pinpoint year dropdown reaches back to 1826 and awards.js Path 1/Path 2 share perfectRounds logic
+    assert 'const EARLIEST_YEAR = 1826;' in pinpoint_js
+    assert 'if (isFullRoundPerfect)' in pinpoint_js
+    awards_js = (JS_DIR / 'modules' / 'summary' / 'awards.js').read_text(encoding='utf-8')
+    assert awards_js.count('if (allLocPerfect && allDatePerfect && (hasLoc || hasDate))') == 2

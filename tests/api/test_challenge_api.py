@@ -1892,3 +1892,214 @@ def test_challenge_server_round_started_at_persistence_and_anti_spoof(tmp_path: 
     r1_guess = [g for g in lb_after['round_guesses'] if g['round_index'] == 1][0]
     assert r1_guess['timed_out'] is True
     assert r1_guess['time_taken_seconds'] == 30.0
+
+
+def test_challenge_unshuffle_uses_per_round_batch_decay_matching_local_mode(tmp_path: Path) -> None:
+    """Verify Challenge Unshuffle freezes and applies per-round 3-photo batch decay rather than pool-wide decay."""
+    paris_assets = [
+        make_asset('paris-1', latitude=48.8584, longitude=2.2945, captured='2024-06-01T10:00:00Z'),
+        make_asset('paris-2', latitude=48.8530, longitude=2.3499, captured='2024-06-05T10:00:00Z'),
+        make_asset('paris-3', latitude=48.8867, longitude=2.3431, captured='2024-06-10T10:00:00Z'),
+    ]
+    global_coords = [
+        (35.6762, 139.6503),
+        (-33.8688, 151.2093),
+        (40.7128, -74.0060),
+        (-34.6037, -58.3816),
+        (1.3521, 103.8198),
+        (-22.9068, -43.1729),
+        (51.5074, -0.1278),
+        (37.7749, -122.4194),
+        (-33.9249, 18.4241),
+        (19.4326, -99.1332),
+        (55.7558, 37.6173),
+        (28.6139, 77.2090),
+    ]
+    world_assets = [
+        make_asset(
+            f'world-{idx}',
+            latitude=lat,
+            longitude=lng,
+            captured=f'20{10 + idx:02d}-01-15T12:00:00Z',
+        )
+        for idx, (lat, lng) in enumerate(global_coords)
+    ]
+    immich = FakeImmichClient([*paris_assets, *world_assets])
+    client = build_client(tmp_path, immich)
+
+    # Mark world assets as played once so Round 0 deterministically draws the 3 unplayed Paris assets
+    meta_store = client.app.state.metadata_store
+    meta_store.record_assets_played([a['id'] for a in world_assets])
+
+    create_res = client.post(
+        '/api/challenge/create',
+        json={
+            'creator_name': 'Host',
+            'game_mode': 'unshuffle',
+            'round_count': 5,
+            'round_length': '1m',
+            'location_mode': True,
+            'date_mode': True,
+        },
+    )
+    assert create_res.status_code == 200
+    token = create_res.json()['capability_token']
+
+    ch_record = client.app.state.challenge_store.get_challenge_by_token(token)
+    assert ch_record is not None
+    cfg = ch_record['config']
+    assert cfg['location_decay_km'] == 200.0
+    assert cfg['batch_location_decay_km']['0'] < 2.0
+    assert cfg['batch_date_decay_days']['0'] < 5.0
+
+    start = client.post(f'/play/api/{token}/start', json={'player_name': 'Alice'}).json()
+    p_token = start['session_token']
+    q0 = client.get(f'/play/api/{token}/question/0', headers={'X-Player-Token': p_token}).json()
+    photo_ids = [p['photo_id'] for p in q0['batch_photos']]
+    assert set(photo_ids) == {'paris-1', 'paris-2', 'paris-3'}
+
+    raw_pins = cfg['batch_pins']['0']
+    true_pin_by_asset = {str(p['true_asset_id']): str(p['pin_id']) for p in raw_pins}
+    ordered_true_pins = [true_pin_by_asset[pid] for pid in photo_ids]
+    # Duplicate assigned_pin_id is rejected with 422
+    dup_res = client.post(
+        f'/play/api/{token}/answer',
+        headers={'X-Player-Token': p_token},
+        json={
+            'round_index': 0,
+            'time_taken_seconds': 8.0,
+            'unshuffle': [
+                {
+                    'photo_id': photo_ids[idx],
+                    'assigned_pin_id': ordered_true_pins[0],
+                    'assigned_timeline_index': idx,
+                }
+                for idx in range(3)
+            ],
+        },
+    )
+    assert dup_res.status_code == 422
+
+    # Derange all 3 Paris pins so 0/3 pins are exact (~3.5-4.5 km off each)
+    deranged_pins = [ordered_true_pins[1], ordered_true_pins[2], ordered_true_pins[0]]
+
+    ans0 = client.post(
+        f'/play/api/{token}/answer',
+        headers={'X-Player-Token': p_token},
+        json={
+            'round_index': 0,
+            'time_taken_seconds': 8.0,
+            'unshuffle': [
+                {
+                    'photo_id': photo_ids[idx],
+                    'assigned_pin_id': deranged_pins[idx],
+                    'assigned_timeline_index': idx,
+                }
+                for idx in range(3)
+            ],
+        },
+    )
+    assert ans0.status_code == 200
+    ans_data = ans0.json()
+    # Under pool-wide 200km decay, deranging 3.5km pins would have scored 98/100;
+    # with tuned per-batch Unshuffle decay (~0.9 km), getting 0/3 Paris pins right scores very low.
+    assert ans_data['location_score'] < 15
+    assert {b['photo_id']: b['true_timeline_index'] for b in ans_data['batch_reveal']} == {
+        'paris-1': 0,
+        'paris-2': 1,
+        'paris-3': 2,
+    }
+
+
+def test_legacy_v456_challenge_backward_compatibility(tmp_path: Path) -> None:
+    """Verify legacy v4.5.6 Unshuffle challenges (no batch_*_decay, NULL round_started_at/true_timeline_index) work."""
+    import json
+
+    assets = [
+        make_asset(
+            f'leg-{idx}',
+            latitude=-20.0 + idx * 5.0,
+            longitude=-40.0 + idx * 5.0,
+            captured=f'202{idx % 4}-06-{10 + idx:02d}T12:00:00Z',
+        )
+        for idx in range(9)
+    ]
+    client = build_client(tmp_path, FakeImmichClient(assets))
+
+    create_res = client.post(
+        '/api/challenge/create',
+        json={
+            'creator_name': 'Host',
+            'game_mode': 'unshuffle',
+            'round_count': 3,
+            'round_length': '1m',
+            'location_mode': True,
+            'date_mode': True,
+        },
+    )
+    assert create_res.status_code == 200
+    token = create_res.json()['capability_token']
+
+    ch_store = client.app.state.challenge_store
+    lb_store = client.app.state.leaderboard_store
+    ch_rec = ch_store.get_challenge_by_token(token)
+    assert ch_rec is not None
+
+    # Strip v4.6.0 config keys to mimic a v4.5.6 challenge record stored in SQLite
+    legacy_cfg = dict(ch_rec['config'])
+    legacy_cfg.pop('batch_location_decay_km', None)
+    legacy_cfg.pop('batch_date_decay_days', None)
+    with lb_store.db.connection() as conn:
+        conn.execute(
+            'UPDATE challenges SET config_json = ? WHERE challenge_id = ?',
+            (json.dumps(legacy_cfg), ch_rec['challenge_id']),
+        )
+
+    start_res = client.post(f'/play/api/{token}/start', json={'player_name': 'LegacyPlayer'})
+    assert start_res.status_code == 200
+    p_token = start_res.json()['session_token']
+
+    # Simulate an existing mid-round session from v4.5.6 with NULL round_started_at
+    with lb_store.db.connection() as conn:
+        conn.execute('UPDATE challenge_sessions SET round_started_at = NULL WHERE session_token = ?', (p_token,))
+
+    for r_idx in range(3):
+        q_res = client.get(f'/play/api/{token}/question/{r_idx}', headers={'X-Player-Token': p_token})
+        assert q_res.status_code == 200
+        q_data = q_res.json()
+        assert q_data['remaining_seconds'] is not None and q_data['remaining_seconds'] > 0
+        raw_pins = legacy_cfg['batch_pins'][str(r_idx)]
+        pin_by_asset = {str(p['true_asset_id']): str(p['pin_id']) for p in raw_pins}
+        ans_res = client.post(
+            f'/play/api/{token}/answer',
+            headers={'X-Player-Token': p_token},
+            json={
+                'round_index': r_idx,
+                'time_taken_seconds': 5.0,
+                'unshuffle': [
+                    {
+                        'photo_id': bp['photo_id'],
+                        'assigned_pin_id': pin_by_asset[bp['photo_id']],
+                        'assigned_timeline_index': idx,
+                    }
+                    for idx, bp in enumerate(q_data['batch_photos'])
+                ],
+            },
+        )
+        assert ans_res.status_code == 200
+
+    # Simulate legacy NULL true_timeline_index in match_round_guesses
+    session_match_id = start_res.json()['match_id']
+    with lb_store.db.connection() as conn:
+        conn.execute(
+            'UPDATE match_round_guesses SET true_timeline_index = NULL WHERE match_id = ?',
+            (session_match_id,),
+        )
+
+    lb_res = client.get(f'/play/api/{token}/leaderboard', headers={'X-Player-Token': p_token})
+    assert lb_res.status_code == 200
+    replay_res = client.get(f'/play/api/{token}/replay', headers={'X-Player-Token': p_token})
+    assert replay_res.status_code == 200
+    replay_body = replay_res.json()
+    assert len(replay_body['rounds_data']) == 3
+    assert all(p['true_timeline_index'] is None for p in replay_body['rounds_data'][0]['batch_photos'])

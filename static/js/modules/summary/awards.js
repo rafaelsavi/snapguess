@@ -84,13 +84,21 @@ export function buildAwardStats(
 
         const locScore = g.location_score;
         const dateScore = g.date_score;
+        const hasShuffleFlags =
+          isShuffleRound &&
+          Array.isArray(g.unshuffle_guesses) &&
+          g.unshuffle_guesses.length > 0;
         const isLocPerfect = Boolean(
           hasLoc &&
-          (locScore >= maxPoints || (!isShuffleRound && g.distance_km !== null && g.distance_km !== undefined && g.distance_km === 0))
+          (hasShuffleFlags && g.unshuffle_guesses.some((ug) => ug.is_correct_location != null)
+            ? g.unshuffle_guesses.every((ug) => Boolean(ug.is_correct_location))
+            : (locScore >= maxPoints || (!isShuffleRound && g.distance_km !== null && g.distance_km !== undefined && g.distance_km === 0)))
         );
         const isDatePerfect = Boolean(
           hasDate &&
-          (dateScore >= maxPoints || (!isShuffleRound && g.date_diff_days !== null && g.date_diff_days !== undefined && g.date_diff_days === 0))
+          (hasShuffleFlags && g.unshuffle_guesses.some((ug) => ug.is_correct_date_order != null)
+            ? g.unshuffle_guesses.every((ug) => Boolean(ug.is_correct_date_order))
+            : (dateScore >= maxPoints || (!isShuffleRound && g.date_diff_days !== null && g.date_diff_days !== undefined && g.date_diff_days === 0)))
         );
 
         if (g.distance_km != null) {
@@ -103,7 +111,9 @@ export function buildAwardStats(
         }
         if (isLocPerfect) pStats.perfectLocationCount += 1;
         if (isDatePerfect) pStats.perfectDateCount += 1;
-        if (isLocPerfect || isDatePerfect || ((hasLoc ? maxPoints : 0) + (hasDate ? maxPoints : 0) > 0 && g.round_score >= (hasLoc ? maxPoints : 0) + (hasDate ? maxPoints : 0))) {
+        const allLocPerfect = !hasLoc || isLocPerfect;
+        const allDatePerfect = !hasDate || isDatePerfect;
+        if (allLocPerfect && allDatePerfect && (hasLoc || hasDate)) {
           pStats.perfectRounds += 1;
         }
 
@@ -181,8 +191,6 @@ export function buildAwardStats(
         pStats.totalDateDiffDays += Number(pp.date_diff_days);
         pStats.dateCount += 1;
       }
-      if (isLocPerfect) pStats.perfectLocationCount += 1;
-      if (isDatePerfect) pStats.perfectDateCount += 1;
 
       const roundKey = `${g.player_name}_${g.round_index}`;
       if (!playerRoundGuesses.has(roundKey)) {
@@ -208,6 +216,8 @@ export function buildAwardStats(
       if (!pStats) return;
       const allLocPerfect = !hasLoc || items.every((i) => i.isLocPerfect);
       const allDatePerfect = !hasDate || items.every((i) => i.isDatePerfect);
+      if (hasLoc && allLocPerfect) pStats.perfectLocationCount += 1;
+      if (hasDate && allDatePerfect) pStats.perfectDateCount += 1;
       if (allLocPerfect && allDatePerfect && (hasLoc || hasDate)) {
         pStats.perfectRounds += 1;
       }

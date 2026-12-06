@@ -214,3 +214,74 @@ async def test_selector_prioritizes_diversity_with_graceful_fallback() -> None:
         max_capture_date=None,
     )
     assert batch_too_many is None
+
+
+def test_time_diversity_handles_mixed_timezone_and_pre_1970() -> None:
+    naive_asset = AssetAnswer(latitude=48.85, longitude=2.35, capture_datetime=datetime(2021, 5, 10, 12, 0, 0))
+    aware_far = AssetAnswer(
+        latitude=48.85, longitude=2.35, capture_datetime=datetime(2024, 8, 10, 9, 0, 0, tzinfo=timezone.utc)
+    )
+    naive_within_30s = AssetAnswer(latitude=35.67, longitude=139.65, capture_datetime=datetime(2024, 8, 10, 9, 0, 30))
+    vintage_naive = AssetAnswer(latitude=41.90, longitude=12.49, capture_datetime=datetime(1918, 11, 11, 11, 0, 0))
+
+    assert is_asset_valid_for_batch(aware_far, [naive_asset], location_mode=False, date_mode=True, min_time_sec=60.0)
+    assert not is_asset_valid_for_batch(
+        naive_within_30s, [aware_far], location_mode=False, date_mode=True, min_time_sec=60.0
+    )
+    diverse = filter_diverse_asset_answers(
+        [naive_asset, aware_far, naive_within_30s, vintage_naive],
+        location_mode=False,
+        date_mode=True,
+        min_time_sec=60.0,
+    )
+    assert diverse == [naive_asset, aware_far, vintage_naive]
+
+
+def test_preflight_mixed_naive_and_aware_capture_datetimes(tmp_path: Path) -> None:
+    # Real Immich/local DBs mix timezone-naive, timezone-aware, and pre-1970 ISO strings.
+    client = build_client(tmp_path, FakeImmichClient([]))
+    meta_store = client.app.state.metadata_store
+    mixed_assets = [
+        {
+            'id': 'mix-naive',
+            'is_shared': 0,
+            'is_partner': 0,
+            'file_type': 'IMAGE',
+            'latitude': 48.8566,
+            'longitude': 2.3522,
+            'country': 'France',
+            'city': 'Paris',
+            'capture_datetime': '2021-05-10T12:00:00',
+        },
+        {
+            'id': 'mix-aware',
+            'is_shared': 0,
+            'is_partner': 0,
+            'file_type': 'IMAGE',
+            'latitude': 35.6762,
+            'longitude': 139.6503,
+            'country': 'Japan',
+            'city': 'Tokyo',
+            'capture_datetime': '2024-08-10T09:00:00+00:00',
+        },
+        {
+            'id': 'mix-vintage',
+            'is_shared': 0,
+            'is_partner': 0,
+            'file_type': 'IMAGE',
+            'latitude': 41.9028,
+            'longitude': 12.4964,
+            'country': 'Italy',
+            'city': 'Rome',
+            'capture_datetime': '1918-11-11T11:00:00',
+        },
+    ]
+    meta_store.upsert_assets_batch('Default', mixed_assets, [], [], [])
+
+    res = client.post('/api/game/preflight', json=setup_payload(round_count=3, location_mode=True, date_mode=True))
+    assert res.status_code == 200
+    body = res.json()
+    assert body['eligible_count'] == 3
+    assert body['diverse_count'] == 3
+    assert body['ok'] is True
+    assert body['low_diversity'] is False
