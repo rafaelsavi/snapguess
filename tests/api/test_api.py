@@ -2039,6 +2039,7 @@ def test_unshuffle_same_day_timestamps_and_permutation_validation(tmp_path: Path
     rank_by_id = {item['photo_id']: item['true_timeline_index'] for item in reveal['batch_reveal']}
     assert rank_by_id == {'same-am': 0, 'same-noon': 1, 'same-pm': 2}
     assert all(item['actual_datetime'] is not None for item in reveal['batch_reveal'])
+    assert all(item['media_url'] == f'/api/media/{item["photo_id"]}' for item in reveal['batch_reveal'])
 
     # Complete rounds 2 and 3 so match replay is recorded to SQLite
     played_ids = [p['photo_id'] for p in batch_photos]

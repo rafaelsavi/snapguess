@@ -3387,3 +3387,11 @@ def test_pinpoint_neutral_date_placeholders_and_submit_gating() -> None:
     assert 'if (isFullRoundPerfect)' in pinpoint_js
     awards_js = (JS_DIR / 'modules' / 'summary' / 'awards.js').read_text(encoding='utf-8')
     assert awards_js.count('if (allLocPerfect && allDatePerfect && (hasLoc || hasDate))') == 2
+
+    # 6. api.js preserves HTTP status codes and Challenge submit computes elapsed time from timerEndTimeMs
+    api_js = (JS_DIR / 'modules' / 'api.js').read_text(encoding='utf-8')
+    ch_game_js = (JS_DIR / 'modules' / 'challenge' / 'game.js').read_text(encoding='utf-8')
+    assert 'err.status = response.status;' in api_js
+    assert 'state.timerEndTimeMs && !isTimedOut' in ch_game_js
+    assert 'map._isDisposed = true;' in maps_js
+    assert 'map.stop?.();' in maps_js

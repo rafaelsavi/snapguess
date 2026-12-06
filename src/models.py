@@ -807,6 +807,7 @@ class BatchRevealItem(GroundTruthLocationDate):
     """Ground truth location and date details for a photo in an unshuffle batch reveal."""
 
     photo_id: str = Field(min_length=1)
+    media_url: str | None = None
     true_pin_id: str | None = None
     true_timeline_index: int | None = Field(default=None, ge=0)
     actual_datetime: datetime | None = None

@@ -64,7 +64,9 @@ export async function api(path, options = {}) {
     } catch (_) {
       // Keep plain text response if not JSON
     }
-    throw new Error(message || `Request failed with ${response.status}`);
+    const err = new Error(message || `Request failed with ${response.status}`);
+    err.status = response.status;
+    throw err;
   }
 
   const contentType = response.headers.get("content-type") || "";

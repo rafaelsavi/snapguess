@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Same-Day Chronological Ordering in Unshuffle**: Photos taken on the same calendar day (such as morning, lunch, and evening memories) are now scored, revealed, and replayed using their exact capture times rather than treating every order on the same day as tied.
 - **Round-Transition Input Reset Protection**: Local Pinpoint and Unshuffle controls now remain locked while the next round loads so rapid selections cannot be cleared mid-transition.
 - **Historical Year Support & Mixed-Timezone Preflight Stability**: Pinpoint's year selector now reaches back to `1826` for scanned historical family photos, and match preflight photo checks cleanly handle libraries mixing timezone-aware and timezone-naive photo timestamps.
+- **Challenge Unshuffle Reveal Media & Error Localization**: Challenge Unshuffle round reveals now serve guest-accessible photo links behind Cloudflare Zero Trust, and duplicate-name or completed-round challenge notices display properly localized messages.
 
 ## [4.5.9] - 2026-12-01
 
