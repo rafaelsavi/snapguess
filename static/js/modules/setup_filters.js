@@ -1314,9 +1314,13 @@ export function refreshFilterComponentsLanguage() {
   if (_lastPreflightData) {
     updatePreflightCount(_lastPreflightData);
     if (!_lastPreflightData.ok) {
-      showPreflightWarning(
-        t("setup.not_enough_media", _lastPreflightData.eligible_count, _lastPreflightData.required)
-      );
+      if (_lastPreflightData.is_synced === false || _lastPreflightData.sync_status === "never_synced") {
+        showPreflightWarning(t("setup.library_not_synced_warning"));
+      } else {
+        showPreflightWarning(
+          t("setup.not_enough_media", _lastPreflightData.eligible_count, _lastPreflightData.required)
+        );
+      }
     }
   }
 }

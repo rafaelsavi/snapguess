@@ -601,15 +601,21 @@ function applyUiConfig(config) {
   if (config.tile_config) {
     state.tileConfig = config.tile_config;
   }
+  let languageChanged = false;
   if (config.language && !localStorage.getItem("snapguess_language")) {
     const lang = normalizeLanguage(config.language);
     if (lang) {
+      languageChanged = lang !== state.language;
       state.language = lang;
       localStorage.setItem("snapguess_language", lang);
       updateLanguageUi();
     }
   }
-  applyLanguage();
+  if (languageChanged) {
+    refreshActiveScreenLanguage();
+  } else {
+    applyLanguage();
+  }
 }
 
 let isLobbyInitialized = false;

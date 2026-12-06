@@ -3395,3 +3395,9 @@ def test_pinpoint_neutral_date_placeholders_and_submit_gating() -> None:
     assert 'state.timerEndTimeMs && !isTimedOut' in ch_game_js
     assert 'map._isDisposed = true;' in maps_js
     assert 'map.stop?.();' in maps_js
+
+    # 7. applyUiConfig refreshes imperative components when startup ui-config overrides browser locale
+    app_js = (JS_DIR / 'app.js').read_text(encoding='utf-8')
+    apply_ui_block = app_js.split('function applyUiConfig(config) {')[1].split('\nlet isLobbyInitialized')[0]
+    assert 'languageChanged = lang !== state.language;' in apply_ui_block
+    assert 'refreshActiveScreenLanguage();' in apply_ui_block
