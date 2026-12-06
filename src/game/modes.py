@@ -545,6 +545,7 @@ class UnshuffleEngine(BaseGameModeEngine):
             batch_reveal = [
                 BatchRevealItem(
                     photo_id=ba.asset_id,
+                    media_url=f'/api/media/{ba.asset_id}',
                     true_pin_id=true_pin_map.get(ba.asset_id),
                     true_timeline_index=true_rank_map.get(ba.asset_id),
                     actual_latitude=ba.answer.latitude,

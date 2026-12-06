@@ -284,6 +284,22 @@ export function registerActiveMap(map) {
 
 export function unregisterActiveMap(map) {
   if (map) {
+    map._isDisposed = true;
+    if (map._fitRafId != null) {
+      try {
+        cancelAnimationFrame(map._fitRafId);
+      } catch (_) {}
+      map._fitRafId = null;
+    }
+    if (map._fitTimerId != null) {
+      try {
+        clearTimeout(map._fitTimerId);
+      } catch (_) {}
+      map._fitTimerId = null;
+    }
+    try {
+      map.stop?.();
+    } catch (_) {}
     if (map._resizeObserver) {
       try {
         map._resizeObserver.disconnect();
@@ -368,17 +384,17 @@ export function refreshMapsLanguage() {
  * repetition appear above and below the world map.
  */
 export function updateMapMinZoom(map) {
-  if (!map || !map.getContainer) return;
+  if (!map || map._isDisposed || !map._mapPane || !map.getContainer) return;
   try {
     const container = map.getContainer();
-    if (!container) return;
+    if (!container || !document.body.contains(container)) return;
     const height = container.clientHeight || container.offsetHeight || 0;
     if (height <= 0) return;
     const minZoom = Math.max(1, Math.ceil(Math.log2(height / 256)));
     if (map.getMinZoom() !== minZoom) {
       map.setMinZoom(minZoom);
       if (map.getZoom() < minZoom) {
-        map.setZoom(minZoom);
+        map.setZoom(minZoom, { animate: false });
       }
     }
   } catch (_) {}
@@ -397,11 +413,8 @@ export function createStandardMap(containerOrEl, options = {}) {
 
   if (options.existingMap) {
     try {
-      if (options.existingMap._resizeObserver) {
-        options.existingMap._resizeObserver.disconnect();
-      }
-      options.existingMap.remove();
       unregisterActiveMap(options.existingMap);
+      options.existingMap.remove();
     } catch (_) {}
   }
 
@@ -982,17 +995,38 @@ export function fitMapToBounds(map, pointsOrBounds, options = {}) {
   const padding = options.padding || [50, 50];
   const maxZoom = options.maxZoom !== undefined ? options.maxZoom : 15;
 
+  if (map._fitRafId != null) {
+    try {
+      cancelAnimationFrame(map._fitRafId);
+    } catch (_) {}
+    map._fitRafId = null;
+  }
+  if (map._fitTimerId != null) {
+    try {
+      clearTimeout(map._fitTimerId);
+    } catch (_) {}
+    map._fitTimerId = null;
+  }
+
   const doFit = () => {
-    if (!map || !map._container || !map._loaded) return;
+    if (!map || map._isDisposed || !map._container || !map._loaded || !map._mapPane || !document.body.contains(map._container)) {
+      return;
+    }
     try {
       map.invalidateSize();
-      map.fitBounds(bounds, { padding, maxZoom });
+      map.fitBounds(bounds, { padding, maxZoom, animate: false });
     } catch (_) {}
   };
 
   doFit();
-  requestAnimationFrame(() => doFit());
-  setTimeout(() => doFit(), 250);
+  map._fitRafId = requestAnimationFrame(() => {
+    map._fitRafId = null;
+    doFit();
+  });
+  map._fitTimerId = setTimeout(() => {
+    map._fitTimerId = null;
+    doFit();
+  }, 250);
 }
 
 export function toggleMapFullscreen(shell) {

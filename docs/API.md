@@ -901,7 +901,7 @@ Request (Unshuffle Mode):
 }
 ```
 
-- In Unshuffle mode, duplicate `photo_id`, non-null `assigned_pin_id`, or non-null `assigned_timeline_index` entries are rejected with `422`. `batch_reveal` items include `true_pin_id`, `true_timeline_index`, and `actual_datetime` for exact same-day chronological reveal ordering.
+- In Unshuffle mode, duplicate `photo_id`, non-null `assigned_pin_id`, or non-null `assigned_timeline_index` entries are rejected with `422`. `batch_reveal` items include `media_url` (`/play/media/{capability_token}/{asset_id}` in Challenge mode), `true_pin_id`, `true_timeline_index`, and `actual_datetime` for exact same-day chronological reveal ordering.
 
 Response (`200 OK`):
 
