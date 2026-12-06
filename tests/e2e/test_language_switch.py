@@ -574,9 +574,7 @@ async def test_date_formatters_use_today_and_yesterday_labels(page: Page) -> Non
     assert portuguese['older'] not in {'Hoje', 'Ontem'}
 
 
-async def test_startup_ui_config_language_race_updates_imperative_components(
-    page: Page, e2e_server: str
-) -> None:
+async def test_startup_ui_config_language_race_updates_imperative_components(page: Page, e2e_server: str) -> None:
     """Verify cold-start /api/ui-config overriding browser locale re-translates imperative components."""
     browser = page.context.browser
     assert browser is not None

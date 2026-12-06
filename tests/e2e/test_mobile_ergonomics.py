@@ -16,7 +16,10 @@ MOBILE_VIEWPORTS = [
 
 async def _assert_no_horizontal_overflow(page: Page, label: str) -> None:
     dims = await page.evaluate(
-        '() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth })'
+        '() => ({'
+        ' scrollWidth: document.documentElement.scrollWidth,'
+        ' clientWidth: document.documentElement.clientWidth'
+        ' })'
     )
     assert dims['scrollWidth'] == dims['clientWidth'], (
         f'{label}: horizontal overflow detected ({dims["scrollWidth"]} > {dims["clientWidth"]})'
@@ -31,7 +34,7 @@ async def _measure_box(page: Page, selector: str) -> dict[str, float]:
 
 @pytest.mark.parametrize(('width', 'height'), MOBILE_VIEWPORTS)
 async def test_mobile_setup_and_touch_targets(page: Page, width: int, height: int) -> None:
-    """Verify phone viewports have zero horizontal overflow, clean Unlimited label wrapping, and >= 38px touch targets."""
+    """Verify phone viewports have zero horizontal overflow, clean Unlimited labels, and >= 38px touch targets."""
     await page.set_viewport_size({'width': width, 'height': height})
     await page.goto('/')
     await page.wait_for_selector('#setup-card')
