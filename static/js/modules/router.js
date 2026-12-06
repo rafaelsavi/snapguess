@@ -5,7 +5,7 @@
 
 let currentRouteHandler = null;
 let navigationGuardFn = null;
-let currentPath = window.location.pathname;
+let currentPath = normalizePath((window.location.pathname || "/") + (window.location.search || ""));
 
 export const RouteType = {
   LOBBY: "LOBBY",
@@ -202,7 +202,7 @@ export async function navigate(path, { replace = false, state = null, force = fa
     }
   }
 
-  const currentBrowserPath = window.location.pathname + window.location.search;
+  const currentBrowserPath = normalizePath(window.location.pathname + window.location.search);
   const currentBrowserState = (window.history && window.history.state) || {};
   const currentAppIndex = typeof currentBrowserState.appIndex === "number" ? currentBrowserState.appIndex : 0;
   const baseCustomState = state && typeof state === "object" ? state : {};
@@ -210,7 +210,7 @@ export async function navigate(path, { replace = false, state = null, force = fa
   if (replace) {
     const nextState = { ...currentBrowserState, ...baseCustomState, appIndex: currentAppIndex };
     history.replaceState(nextState, "", targetPath);
-  } else if (currentBrowserPath !== targetPath && window.location.pathname !== targetPath) {
+  } else if (currentBrowserPath !== targetPath) {
     const nextState = { ...baseCustomState, appIndex: currentAppIndex + 1 };
     history.pushState(nextState, "", targetPath);
   }
@@ -264,7 +264,7 @@ function dispatchRoute(route) {
  */
 export function initRouter(handler) {
   currentRouteHandler = handler;
-  currentPath = normalizePath(window.location.pathname);
+  currentPath = normalizePath(window.location.pathname + window.location.search);
 
   // Initialize in-app navigation index on cold start if not already present
   if (typeof window !== "undefined" && window.history) {
@@ -277,7 +277,7 @@ export function initRouter(handler) {
   }
 
   window.addEventListener("popstate", async (event) => {
-    const newPath = normalizePath(window.location.pathname);
+    const newPath = normalizePath(window.location.pathname + window.location.search);
     const fromRoute = parseRoute(currentPath);
     const toRoute = parseRoute(newPath);
 

@@ -136,13 +136,20 @@ export function showPlayerDirectory(initialSearch = null) {
 
   const playerSearch = document.getElementById("stats-players-search");
   const playerSearchClear = document.getElementById("stats-players-search-clear");
+  const sortSelect = document.getElementById("stats-players-sort");
   const urlParams = new URLSearchParams(window.location.search);
-  const searchParam = initialSearch !== null ? initialSearch : urlParams.get("search");
-  if (searchParam !== null && playerSearch) {
+  const searchParam = initialSearch !== null ? initialSearch : (urlParams.get("search") || "");
+  if (playerSearch) {
     playerSearch.value = searchParam;
     if (playerSearchClear) {
       playerSearchClear.classList.toggle("hidden", !searchParam);
     }
+  }
+  if (sortSelect) {
+    const sortParam = urlParams.get("sort");
+    sortSelect.value = sortParam && ["matches", "win_rate", "points", "name"].includes(sortParam)
+      ? sortParam
+      : "matches";
   }
 
   loadPlayerDirectory();
@@ -176,7 +183,7 @@ async function loadPlayerDirectory() {
       const qs = params.toString();
       const newPath = qs ? `/players?${qs}` : "/players";
       if (window.location.pathname === "/players" && window.location.search !== (qs ? `?${qs}` : "")) {
-        window.history.replaceState({ path: newPath }, "", newPath);
+        navigate(newPath, { replace: true, silent: true, force: true });
       }
     } catch (_) {}
   } catch (err) {

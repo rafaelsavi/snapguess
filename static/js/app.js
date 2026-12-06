@@ -29,7 +29,6 @@ import { api, getAuthMe, hasRole } from "./modules/api.js";
 import {
   toggleMapFullscreen,
   syncFullscreenButtons,
-  updateMapLayerControls,
   refitAllMaps,
   refreshMapsLanguage,
   initMapFullscreenControls,
@@ -459,26 +458,6 @@ window.addEventListener("beforeunload", handleBeforeUnload);
 });
 
 bindGlobalShortcuts({
-  onSubmitAnswer: () => {
-    const isTimedOut = Boolean(state.timedOut);
-    if (challenge.isActive()) {
-      challenge.submitAnswer(isTimedOut).catch((err) => showAlert(err.message || err));
-      return;
-    }
-    submitAnswer(isTimedOut).catch((err) => showAlert(err.message || err));
-  },
-  onNextRound: () => {
-    if (challenge.isActive()) {
-      challenge.handleNextRound();
-      return;
-    }
-    handleNextRound().catch((err) => showAlert(err.message || err));
-  },
-  onPlayerReady: () => {
-    if (!el.passOverlay.classList.contains("hidden")) {
-      el.readyBtn.click();
-    }
-  },
   onToggleFullscreen: () => {
     if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => { });
@@ -504,34 +483,6 @@ bindGlobalShortcuts({
   onTogglePhotoFullscreen: () => {
     const activeMode = getActiveMode();
     activeMode?.togglePhotoFullscreen?.();
-  },
-  onToggleAudio: () => {
-    toggleAudio();
-    updateAudioUi();
-  },
-  onToggleLanguage: () => {
-    toggleLanguage();
-    refreshActiveScreenLanguage();
-  },
-  onReturnToLobby: () => {
-    if (challenge.isActive() || isGameActive()) {
-      handleAbandonGame("exit");
-    } else if (!el.summaryCard.classList.contains("hidden") || (el.challengeCard && !el.challengeCard.classList.contains("hidden"))) {
-      returnToSetup();
-    }
-  },
-  onRestartMatch: () => {
-    if (challenge.isActive()) {
-      return;
-    }
-    if (isGameActive()) {
-      handleAbandonGame("restart");
-    } else if (!el.summaryCard.classList.contains("hidden")) {
-      restartSameGame().catch((err) => showAlert(err.message || err));
-    }
-  },
-  onToggleMapLayer: (layerType) => {
-    updateMapLayerControls(layerType);
   },
 });
 

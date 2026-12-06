@@ -148,6 +148,31 @@ function _updateSearchClearBtn() {
   matchPlayerSearchClear.classList.toggle("hidden", !hasInputText);
 }
 
+function syncReplaysUrlParams() {
+  try {
+    const modeSelect = document.getElementById("stats-replays-mode-filter");
+    const typeSelect = document.getElementById("stats-replays-type-filter");
+    const sortSelect = document.getElementById("stats-replays-sort-select");
+    const searchInput = document.getElementById("stats-replays-player-search");
+
+    const searchQuery = searchInput ? searchInput.value.trim() : "";
+    const mode = modeSelect && modeSelect.value !== "all" ? modeSelect.value : "";
+    const type = typeSelect && typeSelect.value !== "all" ? typeSelect.value : "";
+    const sort = sortSelect && sortSelect.value !== "newest" ? sortSelect.value : "";
+
+    const params = new URLSearchParams();
+    if (searchQuery) params.set("search", searchQuery);
+    if (mode) params.set("mode", mode);
+    if (type) params.set("type", type);
+    if (sort) params.set("sort", sort);
+    const qs = params.toString();
+    const newPath = qs ? `/replays?${qs}` : "/replays";
+    if (window.location.pathname === "/replays" && window.location.search !== (qs ? `?${qs}` : "")) {
+      navigate(newPath, { replace: true, silent: true, force: true });
+    }
+  } catch (_) {}
+}
+
 export function initReplayCatalog() {
   const matchPlayerSearch = document.getElementById("stats-replays-player-search");
   const matchPlayerSearchClear = document.getElementById("stats-replays-search-clear");
@@ -169,6 +194,7 @@ export function initReplayCatalog() {
     counterBadge: "stats-replays-total-badge",
     onChange: ({ source, data }) => {
       if (source === "select" && data && data.id === "stats-replays-sort-select") {
+        syncReplaysUrlParams();
         renderMatchesHistory(_cachedMatches);
       } else if (source === "select") {
         loadMatchesHistory();
@@ -204,28 +230,30 @@ export function showReplaysCatalog(initialPlayer = null) {
 
   const matchPlayerSearch = document.getElementById("stats-replays-player-search");
   const urlParams = new URLSearchParams(window.location.search);
-  const playerParam = initialPlayer !== null ? initialPlayer : (urlParams.get("search") || urlParams.get("player"));
-  if (playerParam !== null && matchPlayerSearch) {
+  const playerParam = initialPlayer !== null ? initialPlayer : (urlParams.get("search") || urlParams.get("player") || "");
+  if (matchPlayerSearch) {
     matchPlayerSearch.value = playerParam;
   }
   _updateSearchClearBtn();
 
   const modeParam = urlParams.get("game_mode") || urlParams.get("mode");
   const matchModeFilter = document.getElementById("stats-replays-mode-filter");
-  if (modeParam && matchModeFilter && ["pinpoint", "unshuffle"].includes(modeParam)) {
-    matchModeFilter.value = modeParam;
+  if (matchModeFilter) {
+    matchModeFilter.value = modeParam && ["pinpoint", "unshuffle"].includes(modeParam) ? modeParam : "all";
   }
 
   const typeParam = urlParams.get("play_mode") || urlParams.get("type");
   const matchTypeFilter = document.getElementById("stats-replays-type-filter");
-  if (typeParam && matchTypeFilter && ["local", "challenge"].includes(typeParam)) {
-    matchTypeFilter.value = typeParam;
+  if (matchTypeFilter) {
+    matchTypeFilter.value = typeParam && ["local", "challenge"].includes(typeParam) ? typeParam : "all";
   }
 
   const sortParam = urlParams.get("sort");
   const matchSortSelect = document.getElementById("stats-replays-sort-select");
-  if (sortParam && matchSortSelect && ["newest", "oldest", "accuracy", "score", "players"].includes(sortParam)) {
-    matchSortSelect.value = sortParam === "score" ? "accuracy" : sortParam;
+  if (matchSortSelect) {
+    matchSortSelect.value = sortParam && ["newest", "oldest", "accuracy", "score", "players"].includes(sortParam)
+      ? (sortParam === "score" ? "accuracy" : sortParam)
+      : "newest";
   }
 
   loadMatchesHistory();
@@ -246,18 +274,7 @@ async function loadMatchesHistory() {
   const sort = sortSelect && sortSelect.value !== "newest" ? sortSelect.value : "";
 
   // Synchronize URL query parameters without full page reload
-  try {
-    const params = new URLSearchParams();
-    if (searchQuery) params.set("search", searchQuery);
-    if (mode) params.set("mode", mode);
-    if (type) params.set("type", type);
-    if (sort) params.set("sort", sort);
-    const qs = params.toString();
-    const newPath = qs ? `/replays?${qs}` : "/replays";
-    if (window.location.pathname === "/replays" && (window.location.search !== (qs ? `?${qs}` : ""))) {
-      window.history.replaceState({ path: newPath }, "", newPath);
-    }
-  } catch (_) {}
+  syncReplaysUrlParams();
 
   let url = `/api/matches?limit=40`;
   if (searchQuery) url += `&search=${encodeURIComponent(searchQuery)}`;

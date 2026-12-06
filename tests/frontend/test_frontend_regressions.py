@@ -798,10 +798,10 @@ def test_challenge_mode_disallows_game_restart() -> None:
     # 4. common.js guards confirmAbandonMatch
     assert 'action === "restart" && challenge' in common_js
 
-    # 5. app.js binds guards on restart buttons and keyboard shortcuts
+    # 5. app.js binds guards on restart buttons and removes dead shortcut callbacks
     assert 'bindClick(el.gameRestartBtn, () => {\n  if (challenge.isActive()) return;' in app_js
     assert 'bindClick(el.revealRestartBtn, () => {\n  if (challenge.isActive()) return;' in app_js
-    assert 'onRestartMatch: () => {\n    if (challenge.isActive()) {\n      return;' in app_js
+    assert 'onRestartMatch' not in app_js
 
 
 def test_challenges_hub_list_updates_language_dynamically() -> None:
@@ -3401,3 +3401,38 @@ def test_pinpoint_neutral_date_placeholders_and_submit_gating() -> None:
     apply_ui_block = app_js.split('function applyUiConfig(config) {')[1].split('\nlet isLobbyInitialized')[0]
     assert 'languageChanged = lang !== state.language;' in apply_ui_block
     assert 'refreshActiveScreenLanguage();' in apply_ui_block
+
+
+def test_router_query_parameter_clearing_and_active_shortcuts() -> None:
+    """Verify router compares full path+query, directories keep appIndex, and app.js binds only active shortcuts."""
+    router_js = (JS_DIR / 'modules' / 'router.js').read_text(encoding='utf-8')
+    stats_js = (JS_DIR / 'modules' / 'screens' / 'stats.js').read_text(encoding='utf-8')
+    replay_js = (JS_DIR / 'modules' / 'screens' / 'replay.js').read_text(encoding='utf-8')
+    app_js = (JS_DIR / 'app.js').read_text(encoding='utf-8')
+
+    # 1. router.js tracks pathname + search and does not short-circuit on pathname alone
+    assert 'window.location.pathname !== targetPath' not in router_js
+    assert 'currentBrowserPath !== targetPath' in router_js
+    assert 'normalizePath(window.location.pathname + window.location.search)' in router_js
+
+    # 2. stats.js and replay.js preserve router appIndex via navigate(..., replace/silent/force)
+    assert 'window.history.replaceState({ path: newPath }' not in stats_js
+    assert 'window.history.replaceState({ path: newPath }' not in replay_js
+    assert 'navigate(newPath, { replace: true, silent: true, force: true })' in stats_js
+    assert 'navigate(newPath, { replace: true, silent: true, force: true })' in replay_js
+
+    # 3. app.js binds only shortcuts wired by shortcuts.js (onToggleFullscreen, onTogglePhotoFullscreen)
+    shortcuts_block = app_js.split('bindGlobalShortcuts({')[1].split('\n});')[0]
+    assert 'onToggleFullscreen' in shortcuts_block
+    assert 'onTogglePhotoFullscreen' in shortcuts_block
+    for dead_cb in (
+        'onSubmitAnswer',
+        'onNextRound',
+        'onPlayerReady',
+        'onToggleAudio',
+        'onToggleLanguage',
+        'onReturnToLobby',
+        'onRestartMatch',
+        'onToggleMapLayer',
+    ):
+        assert dead_cb not in shortcuts_block
