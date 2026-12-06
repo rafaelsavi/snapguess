@@ -2009,3 +2009,97 @@ def test_challenge_unshuffle_uses_per_round_batch_decay_matching_local_mode(tmp_
         'paris-2': 1,
         'paris-3': 2,
     }
+
+
+def test_legacy_v456_challenge_backward_compatibility(tmp_path: Path) -> None:
+    """Verify legacy v4.5.6 Unshuffle challenges (no batch_*_decay, NULL round_started_at/true_timeline_index) work."""
+    import json
+
+    assets = [
+        make_asset(
+            f'leg-{idx}',
+            latitude=-20.0 + idx * 5.0,
+            longitude=-40.0 + idx * 5.0,
+            captured=f'202{idx % 4}-06-{10 + idx:02d}T12:00:00Z',
+        )
+        for idx in range(9)
+    ]
+    client = build_client(tmp_path, FakeImmichClient(assets))
+
+    create_res = client.post(
+        '/api/challenge/create',
+        json={
+            'creator_name': 'Host',
+            'game_mode': 'unshuffle',
+            'round_count': 3,
+            'round_length': '1m',
+            'location_mode': True,
+            'date_mode': True,
+        },
+    )
+    assert create_res.status_code == 200
+    token = create_res.json()['capability_token']
+
+    ch_store = client.app.state.challenge_store
+    lb_store = client.app.state.leaderboard_store
+    ch_rec = ch_store.get_challenge_by_token(token)
+    assert ch_rec is not None
+
+    # Strip v4.6.0 config keys to mimic a v4.5.6 challenge record stored in SQLite
+    legacy_cfg = dict(ch_rec['config'])
+    legacy_cfg.pop('batch_location_decay_km', None)
+    legacy_cfg.pop('batch_date_decay_days', None)
+    with lb_store.db.connection() as conn:
+        conn.execute(
+            'UPDATE challenges SET config_json = ? WHERE challenge_id = ?',
+            (json.dumps(legacy_cfg), ch_rec['challenge_id']),
+        )
+
+    start_res = client.post(f'/play/api/{token}/start', json={'player_name': 'LegacyPlayer'})
+    assert start_res.status_code == 200
+    p_token = start_res.json()['session_token']
+
+    # Simulate an existing mid-round session from v4.5.6 with NULL round_started_at
+    with lb_store.db.connection() as conn:
+        conn.execute('UPDATE challenge_sessions SET round_started_at = NULL WHERE session_token = ?', (p_token,))
+
+    for r_idx in range(3):
+        q_res = client.get(f'/play/api/{token}/question/{r_idx}', headers={'X-Player-Token': p_token})
+        assert q_res.status_code == 200
+        q_data = q_res.json()
+        assert q_data['remaining_seconds'] is not None and q_data['remaining_seconds'] > 0
+        raw_pins = legacy_cfg['batch_pins'][str(r_idx)]
+        pin_by_asset = {str(p['true_asset_id']): str(p['pin_id']) for p in raw_pins}
+        ans_res = client.post(
+            f'/play/api/{token}/answer',
+            headers={'X-Player-Token': p_token},
+            json={
+                'round_index': r_idx,
+                'time_taken_seconds': 5.0,
+                'unshuffle': [
+                    {
+                        'photo_id': bp['photo_id'],
+                        'assigned_pin_id': pin_by_asset[bp['photo_id']],
+                        'assigned_timeline_index': idx,
+                    }
+                    for idx, bp in enumerate(q_data['batch_photos'])
+                ],
+            },
+        )
+        assert ans_res.status_code == 200
+
+    # Simulate legacy NULL true_timeline_index in match_round_guesses
+    session_match_id = start_res.json()['match_id']
+    with lb_store.db.connection() as conn:
+        conn.execute(
+            'UPDATE match_round_guesses SET true_timeline_index = NULL WHERE match_id = ?',
+            (session_match_id,),
+        )
+
+    lb_res = client.get(f'/play/api/{token}/leaderboard', headers={'X-Player-Token': p_token})
+    assert lb_res.status_code == 200
+    replay_res = client.get(f'/play/api/{token}/replay', headers={'X-Player-Token': p_token})
+    assert replay_res.status_code == 200
+    replay_body = replay_res.json()
+    assert len(replay_body['rounds_data']) == 3
+    assert all(p['true_timeline_index'] is None for p in replay_body['rounds_data'][0]['batch_photos'])

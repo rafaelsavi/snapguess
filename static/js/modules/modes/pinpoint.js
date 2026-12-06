@@ -43,7 +43,7 @@ import { challenge } from "../challenge/index.js";
 
 let _pinpointStage = null;
 
-const EARLIEST_YEAR = 1930;
+const EARLIEST_YEAR = 1826;
 const SMART_MAP_MAX_INITIAL_ZOOM = 13;
 
 function syncDatePlaceholderStyles() {
@@ -320,11 +320,13 @@ function renderRevealSummary(reveal, skipEffects = false) {
     const p = result.pinpoint || result;
     const isPerfectLocation = reveal.location_mode && (result.location_score === maxPoints || p.distance_km === 0);
     const isPerfectDate = reveal.date_mode && (result.date_score === maxPoints || p.date_diff_days === 0);
-    const isPerfectRound = maxRoundPoints > 0 && result.round_score === maxRoundPoints;
-    const isPerfectPlayer = isPerfectLocation || isPerfectDate || isPerfectRound;
+    const isFullRoundPerfect =
+      (!reveal.location_mode || isPerfectLocation) &&
+      (!reveal.date_mode || isPerfectDate) &&
+      (reveal.location_mode || reveal.date_mode);
 
     if (!skipEffects) {
-      if (isPerfectPlayer) {
+      if (isFullRoundPerfect) {
         state.perfectCounts[result.player_name] = (state.perfectCounts[result.player_name] || 0) + 1;
       }
 
@@ -347,7 +349,7 @@ function renderRevealSummary(reveal, skipEffects = false) {
       }
       if (isPerfectLocation) ps.perfectLocationCount += 1;
       if (isPerfectDate) ps.perfectDateCount += 1;
-      if (isPerfectPlayer) ps.perfectRounds += 1;
+      if (isFullRoundPerfect) ps.perfectRounds += 1;
       if (result.timed_out) ps.timedOutCount += 1;
     }
   });

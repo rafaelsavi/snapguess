@@ -3381,3 +3381,9 @@ def test_pinpoint_neutral_date_placeholders_and_submit_gating() -> None:
     assert 'guessed_year: hasGuessedDate ? Number(el.dateGuessYear.value) : null' in ch_reveal_js
     assert 'assigned_timeline_index: includeShuffleTimeline ? idx : null' in ch_reveal_js
     assert 'activeMode.renderReveal(el.revealUi, challengeSession.currentRevealData, true)' in ch_reveal_js
+
+    # 5. Pinpoint year dropdown reaches back to 1826 and awards.js Path 1/Path 2 share perfectRounds logic
+    assert 'const EARLIEST_YEAR = 1826;' in pinpoint_js
+    assert 'if (isFullRoundPerfect)' in pinpoint_js
+    awards_js = (JS_DIR / 'modules' / 'summary' / 'awards.js').read_text(encoding='utf-8')
+    assert awards_js.count('if (allLocPerfect && allDatePerfect && (hasLoc || hasDate))') == 2
