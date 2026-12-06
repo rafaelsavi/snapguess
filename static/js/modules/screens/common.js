@@ -90,6 +90,7 @@ export function resetGameUi() {
 
   if (el.roundMeta) el.roundMeta.replaceChildren();
   if (el.passOverlay) el.passOverlay.classList.add("hidden");
+  if (el.timerStickyShell) el.timerStickyShell.classList.add("hidden");
   if (el.guessingUi) el.guessingUi.classList.add("hidden");
   if (el.revealUi) el.revealUi.classList.add("hidden");
   document.getElementById("challenge-round-live-pill")?.remove();

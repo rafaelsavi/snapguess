@@ -660,7 +660,9 @@ export function applySpiderfy(
   map, trueCoords, markerByKey, spiderLines, getColor,
   overlapThreshold = 18, spiderRadius = 30,
 ) {
-  if (!map || !trueCoords) return;
+  if (!map || map._isDisposed || !map._mapPane || !trueCoords) {
+    return { spiderfiedGroups: [] };
+  }
 
   const pinEntries = Object.entries(trueCoords).filter(
     ([, coord]) =>
@@ -670,7 +672,7 @@ export function applySpiderfy(
       Number.isFinite(coord.lat) &&
       Number.isFinite(coord.lng)
   );
-  if (pinEntries.length === 0) return;
+  if (pinEntries.length === 0) return { spiderfiedGroups: [] };
 
   // Convert every pin's true coordinate to screen pixels.
   const pinPixels = pinEntries.map(([key, coord]) => ({
@@ -698,12 +700,18 @@ export function applySpiderfy(
     groups.push(group);
   }
 
+  const spiderfiedGroups = [];
+
   groups.forEach((group) => {
     if (group.length === 1) {
       // Isolated pin — restore true position and remove any stale connector.
       const { key, coord } = pinPixels[group[0]];
       const marker = markerByKey[key];
-      if (marker) marker.setLatLng([coord.lat, coord.lng]);
+      if (marker) {
+        delete marker._spiderClusterCoords;
+        marker.getElement?.()?.classList.remove("is-spiderfied");
+        marker.setLatLng([coord.lat, coord.lng]);
+      }
       if (spiderLines[key]) {
         if (spiderLines[key]._anchor) map.removeLayer(spiderLines[key]._anchor);
         map.removeLayer(spiderLines[key]);
@@ -712,6 +720,9 @@ export function applySpiderfy(
     } else {
       // Overlapping group — spread each pin along the vector it already has
       // relative to the group centroid in pixel space.
+      const clusterCoords = group.map((i) => ({ lat: pinPixels[i].coord.lat, lng: pinPixels[i].coord.lng }));
+      spiderfiedGroups.push(clusterCoords);
+
       const centerX = group.reduce((s, i) => s + pinPixels[i].point.x, 0) / group.length;
       const centerY = group.reduce((s, i) => s + pinPixels[i].point.y, 0) / group.length;
 
@@ -719,6 +730,9 @@ export function applySpiderfy(
         const { key, coord } = pinPixels[idx];
         const marker = markerByKey[key];
         if (!marker) return;
+
+        marker._spiderClusterCoords = clusterCoords;
+        marker.getElement?.()?.classList.add("is-spiderfied");
 
         // Displacement of this pin's true position from the centroid.
         const dx = pinPixels[idx].point.x - centerX;
@@ -744,6 +758,9 @@ export function applySpiderfy(
         const trueLatLng = [coord.lat, coord.lng];
         if (spiderLines[key]) {
           spiderLines[key].setLatLngs([trueLatLng, spreadLatLng]);
+          if (spiderLines[key]._anchor) {
+            spiderLines[key]._anchor._clusterCoords = clusterCoords;
+          }
         } else {
           spiderLines[key] = L.polyline([trueLatLng, spreadLatLng], {
             color: getColor(key),
@@ -753,7 +770,7 @@ export function applySpiderfy(
           }).addTo(map);
           spiderLines[key].bringToBack();
           // Small dot anchoring the line to the true geographic location.
-          spiderLines[key]._anchor = L.circleMarker(trueLatLng, {
+          const anchor = L.circleMarker(trueLatLng, {
             radius: 4,
             color: "#ffffff",
             fillColor: getColor(key),
@@ -761,11 +778,27 @@ export function applySpiderfy(
             weight: 1.5,
             className: "spider-anchor",
           }).addTo(map);
+          anchor._clusterCoords = clusterCoords;
+          anchor.on("click", (evt) => {
+            if (evt && L?.DomEvent) {
+              L.DomEvent.stopPropagation(evt);
+            }
+            const targetCoords = anchor._clusterCoords || clusterCoords;
+            if (window.L && targetCoords.length > 0) {
+              map.fitBounds(
+                L.latLngBounds(targetCoords.map((c) => [c.lat, c.lng])),
+                { padding: [60, 60], maxZoom: 16 }
+              );
+            }
+          });
+          spiderLines[key]._anchor = anchor;
           spiderLines[key]._anchor.bringToBack();
         }
       });
     }
   });
+
+  return { spiderfiedGroups };
 }
 
 export function renderJourneyMap(roundHistory, locationMode = true, options = {}) {

@@ -135,6 +135,10 @@
   flex-shrink: 0;
 }
 
+.filters-accordion-meta .match-meta-item.meta-all .match-meta-item-label {
+  display: none;
+}
+
 @media (max-width: 640px) {
   .filters-accordion-meta .match-meta-item-label {
     display: none !important;
@@ -328,15 +332,17 @@
 /* Sync Button */
 .sync-library-btn {
   width: auto;
+  min-width: 38px;
+  min-height: 38px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.25rem;
+  gap: 0.3rem;
   background: transparent;
   border: 1px solid #dbe1ee;
   border-radius: 999px;
-  padding: 0.1rem 0.45rem;
-  font-size: 0.72rem;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.78rem;
   font-weight: 600;
   color: #6c7893;
   cursor: pointer;
@@ -344,14 +350,13 @@
   transition: all 0.2s ease;
   flex-shrink: 1;
   white-space: nowrap;
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .sync-library-btn .sync-icon {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   flex-shrink: 0;
 }
 

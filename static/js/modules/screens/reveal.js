@@ -63,6 +63,7 @@ export async function showRoundReveal(roundNumber) {
   if (!challenge || !challenge.isActive()) {
     if (el.revealRestartBtn) el.revealRestartBtn.classList.remove("hidden");
   }
+  if (el.timerStickyShell) el.timerStickyShell.classList.add("hidden");
   el.guessingUi.classList.add("hidden");
   el.revealUi.classList.remove("hidden");
 
@@ -113,6 +114,7 @@ export async function handleNextRound() {
     }
     showCard(el.gameCard);
     if (el.revealUi) el.revealUi.classList.add("hidden");
+    if (el.timerStickyShell) el.timerStickyShell.classList.remove("hidden");
     if (el.guessingUi) el.guessingUi.classList.remove("hidden");
     await loadQuestion();
   } finally {

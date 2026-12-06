@@ -212,15 +212,17 @@
             </button>
             <div class="accordion-meta-wrap">
               <button type="button" class="sync-library-btn" id="sync-library-btn" data-i18n-title="setup.sync_title"
-                title="Sync metadata from Immich">
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"
-                  class="sync-icon">
+                data-i18n-aria-label="setup.sync_title" title="Sync metadata from Immich"
+                aria-label="Sync metadata from Immich">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"
+                  class="sync-icon" aria-hidden="true">
                   <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
                 </svg>
                 <span id="sync-btn-label"></span>
               </button>
               <span class="select-arrow accordion-arrow" id="accordion-arrow-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"
+                  aria-hidden="true">
                   <polyline points="6 9 12 15 18 9"></polyline>
                 </svg>
               </span>
@@ -364,6 +366,26 @@
     <section id="game-card" class="card hidden">
       <div id="round-meta" class="round-meta"></div>
 
+      <div id="timer-sticky-shell" class="timer-sticky-shell hidden">
+        <div class="timer-row">
+          <div class="timer-head">
+            <span class="timer-title-wrap">
+              <svg class="timer-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <polyline points="12 6 12 12 16 14"></polyline>
+              </svg>
+              <span id="timer-label" data-i18n="game.timer_time_left"></span>
+            </span>
+            <span id="timer-remaining"></span>
+          </div>
+          <div id="timer-track" class="timer-track">
+            <div id="timer-fill" class="timer-fill"></div>
+          </div>
+          <p id="timeout-notice" class="timeout-notice hidden" data-i18n="game.timer_time_up_notice"></p>
+        </div>
+      </div>
+
       <div id="pass-overlay" class="overlay hidden">
         <div class="overlay-content">
           <h3 id="overlay-title">Pass device</h3>
@@ -443,24 +465,6 @@
         <div id="mode-active-host"></div>
 
         <button id="submit-answer" class="btn-primary" data-i18n="game.submit_btn">Submit Answer</button>
-
-        <div class="timer-row">
-          <div class="timer-head">
-            <span class="timer-title-wrap">
-              <svg class="timer-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
-                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="10"></circle>
-                <polyline points="12 6 12 12 16 14"></polyline>
-              </svg>
-              <span id="timer-label" data-i18n="game.timer_time_left"></span>
-            </span>
-            <span id="timer-remaining"></span>
-          </div>
-          <div id="timer-track" class="timer-track">
-            <div id="timer-fill" class="timer-fill"></div>
-          </div>
-          <p id="timeout-notice" class="timeout-notice hidden" data-i18n="game.timer_time_up_notice"></p>
-        </div>
 
         <div class="game-actions">
           <button type="button" id="game-restart-btn" class="btn-danger" data-i18n="game.restart_btn">Restart</button>

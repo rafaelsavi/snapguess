@@ -39,12 +39,13 @@
 }
 
 .round-meta-pill {
-  height: 32px;
+  min-height: 34px;
+  height: auto;
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  padding: 0 0.85rem;
+  padding: 0.35rem 0.85rem;
   border-radius: 999px;
   font-size: 0.85rem;
   font-weight: 700;
@@ -68,7 +69,7 @@
   color: var(--ink);
   border: 1px solid rgba(31, 42, 68, 0.14);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  padding: 0 0.85rem 0 0.45rem;
+  padding: 0.35rem 0.85rem 0.35rem 0.45rem;
 }
 
 .round-meta-player .legend-badge {
@@ -91,7 +92,7 @@
   box-shadow: 0 1px 4px rgba(217, 119, 6, 0.3);
   font-size: 0.85rem;
   font-weight: 700;
-  padding: 0 0.85rem;
+  padding: 0.35rem 0.85rem;
 }
 
 .meta-pill-icon {
@@ -104,10 +105,12 @@
 .round-meta .mode-help-btn,
 .round-meta .shuffle-help-btn {
   position: static;
-  height: 32px;
+  min-height: 38px;
+  height: auto;
+  min-width: 38px;
   box-sizing: border-box;
   margin: 0;
-  padding: 0 0.85rem;
+  padding: 0.4rem 0.9rem;
   font-size: 0.85rem;
   border-radius: 999px;
   display: inline-flex;
@@ -135,11 +138,12 @@
 }
 
 .round-meta .challenge-live-pill {
-  height: 32px;
+  min-height: 34px;
+  height: auto;
   box-sizing: border-box;
   font-size: 0.85rem;
   font-weight: 700;
-  padding: 0 0.85rem;
+  padding: 0.35rem 0.85rem;
   border-radius: 999px;
   line-height: 1;
 }
@@ -514,16 +518,17 @@
 .round-photo-report-btn,
 .btn-report-discrete,
 .round-photo-report-btn-icon-only {
-  width: 26px !important;
-  height: 26px !important;
-  min-width: 26px !important;
-  max-width: 26px !important;
+  width: 38px !important;
+  height: 38px !important;
+  min-width: 38px !important;
+  max-width: 38px !important;
+  min-height: 38px !important;
   padding: 0 !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
   gap: 0 !important;
-  border-radius: 6px !important;
+  border-radius: 8px !important;
   flex-shrink: 0 !important;
 }
 

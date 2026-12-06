@@ -232,7 +232,7 @@
   flex-direction: column;
   gap: 0.2rem;
   padding: 0.15rem 0.3rem;
-  min-height: 32px;
+  min-height: 38px;
   box-sizing: border-box;
   justify-content: center;
   min-width: 0;
@@ -273,7 +273,7 @@
 .reveal-actual-chip,
 .round-photo-caption .reveal-actual-chip,
 .replay-photo-caption .reveal-actual-chip {
-  height: 26px;
+  height: 30px;
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
@@ -353,10 +353,11 @@
 .btn-report-discrete {
   margin-left: 0 !important;
   flex-shrink: 0 !important;
-  width: 26px !important;
-  height: 26px !important;
-  min-width: 26px !important;
-  max-width: 26px !important;
+  width: 38px !important;
+  height: 38px !important;
+  min-width: 38px !important;
+  max-width: 38px !important;
+  min-height: 38px !important;
   padding: 0 !important;
   display: inline-flex !important;
   align-items: center !important;
@@ -374,15 +375,15 @@
 @media (max-width: 480px) {
   .round-photo-caption,
   .replay-photo-caption {
-    min-height: 28px;
+    min-height: 38px;
     padding: 0.1rem 0.15rem;
   }
 
   .reveal-actual-chip,
   .round-photo-caption .reveal-actual-chip,
   .replay-photo-caption .reveal-actual-chip {
-    height: 24px;
-    padding: 0 0.42rem;
+    height: 30px;
+    padding: 0 0.45rem;
     font-size: 0.74rem;
     gap: 0.22rem;
   }

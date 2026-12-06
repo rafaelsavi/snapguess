@@ -223,11 +223,11 @@ async def test_unshuffle_gameplay_dynamic_language_switch(page: Page) -> None:
     # 1. Verify English timeline headers and rank button titles
     oldest_header = page.locator('#shuffle-cards-list .shuffle-timeline-header.oldest')
     if await oldest_header.is_visible():
-        await expect(oldest_header).to_contain_text('First')
+        await expect(oldest_header).to_contain_text('Oldest')
 
     newest_header = page.locator('#shuffle-cards-list .shuffle-timeline-header.newest')
     if await newest_header.is_visible():
-        await expect(newest_header).to_contain_text('Last')
+        await expect(newest_header).to_contain_text('Newest')
 
     down_btn = cards.first.locator("button.shuffle-rank-btn:has-text('▼')")
     await expect(down_btn).to_have_attribute('title', 'Move Down (Later)')
@@ -239,9 +239,9 @@ async def test_unshuffle_gameplay_dynamic_language_switch(page: Page) -> None:
     await _toggle_language(page)
 
     if await oldest_header.is_visible():
-        await expect(oldest_header).to_contain_text('Primeira')
+        await expect(oldest_header).to_contain_text('Mais antiga')
     if await newest_header.is_visible():
-        await expect(newest_header).to_contain_text('Última')
+        await expect(newest_header).to_contain_text('Mais recente')
 
     # Verify buttons dynamically updated their titles
     await expect(down_btn).to_have_attribute('title', 'Mover para Baixo (Mais Recente)')
@@ -250,9 +250,9 @@ async def test_unshuffle_gameplay_dynamic_language_switch(page: Page) -> None:
     # 3. Toggle back to English
     await _toggle_language(page)
     if await oldest_header.is_visible():
-        await expect(oldest_header).to_contain_text('First')
+        await expect(oldest_header).to_contain_text('Oldest')
     if await newest_header.is_visible():
-        await expect(newest_header).to_contain_text('Last')
+        await expect(newest_header).to_contain_text('Newest')
     await expect(down_btn).to_have_attribute('title', 'Move Down (Later)')
     await expect(up_btn).to_have_attribute('title', 'Move Up (Earlier)')
 

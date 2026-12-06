@@ -183,6 +183,7 @@ export const challengeGame = {
     challengeSession.lastRoundResult = null;
     showCard(el.gameCard);
     if (el.gameRestartBtn) el.gameRestartBtn.classList.add("hidden");
+    if (el.timerStickyShell) el.timerStickyShell.classList.remove("hidden");
     if (el.guessingUi) el.guessingUi.classList.remove("hidden");
     if (el.revealUi) el.revealUi.classList.add("hidden");
     if (el.passOverlay) el.passOverlay.classList.add("hidden");

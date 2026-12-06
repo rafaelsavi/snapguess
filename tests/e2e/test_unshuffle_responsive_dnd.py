@@ -317,8 +317,8 @@ async def test_unshuffle_themes_and_language_switching(page: Page) -> None:
     # -------------------------------------------------------------------------
     # 1. English Verifications in Horizontal Layout
     # -------------------------------------------------------------------------
-    await expect(oldest_header).to_contain_text('First')
-    await expect(newest_footer).to_contain_text('Last')
+    await expect(oldest_header).to_contain_text('Oldest')
+    await expect(newest_footer).to_contain_text('Newest')
 
     btn_prev = cards.nth(1).locator('button.shuffle-rank-btn').first
     btn_next = cards.nth(1).locator('button.shuffle-rank-btn').last
@@ -356,8 +356,8 @@ async def test_unshuffle_themes_and_language_switching(page: Page) -> None:
     await page.wait_for_timeout(200)
 
     # In Horizontal mode with Portuguese:
-    await expect(oldest_header).to_contain_text('Primeira')
-    await expect(newest_footer).to_contain_text('Última')
+    await expect(oldest_header).to_contain_text('Mais antiga')
+    await expect(newest_footer).to_contain_text('Mais recente')
     await expect(btn_prev).to_have_attribute('title', 'Mover para Esquerda (Mais Antiga)')
     await expect(btn_next).to_have_attribute('title', 'Mover para Direita (Mais Recente)')
 
@@ -374,9 +374,9 @@ async def test_unshuffle_themes_and_language_switching(page: Page) -> None:
 
     # In Vertical mode with Portuguese:
     await expect(oldest_header).to_contain_text('⬆️')
-    await expect(oldest_header).to_contain_text('Primeira')
+    await expect(oldest_header).to_contain_text('Mais antiga')
     await expect(newest_footer).to_contain_text('⬇️')
-    await expect(newest_footer).to_contain_text('Última')
+    await expect(newest_footer).to_contain_text('Mais recente')
 
     btn_vert_up = cards.nth(1).locator('button.shuffle-rank-btn').first
     btn_vert_down = cards.nth(1).locator('button.shuffle-rank-btn').last

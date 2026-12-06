@@ -153,6 +153,7 @@ export async function loadQuestion() {
   state.currentQuestion = null;
 
   if (el.revealUi) el.revealUi.classList.add("hidden");
+  if (el.timerStickyShell) el.timerStickyShell.classList.remove("hidden");
   if (el.guessingUi) el.guessingUi.classList.remove("hidden");
   if (!challenge || !challenge.isActive()) {
     if (el.gameRestartBtn) el.gameRestartBtn.classList.remove("hidden");
@@ -194,6 +195,7 @@ export async function loadQuestion() {
   const activeMode = getActiveMode();
   activeMode.renderQuestion(data);
   activeMode?.setDisabled?.(false);
+  if (el.timerStickyShell) el.timerStickyShell.classList.remove("hidden");
   el.guessingUi.classList.remove("hidden");
   el.revealUi.classList.add("hidden");
   scrollToGameCard("smooth");

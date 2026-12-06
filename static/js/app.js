@@ -130,6 +130,7 @@ async function routeToActiveGame(matchId) {
 
     // 1. If user was on Round Reveal when reloading, restore it without advancing round
     if (session.currentScreen === "reveal" && session.lastReveal) {
+      if (el.timerStickyShell) el.timerStickyShell.classList.add("hidden");
       el.guessingUi.classList.add("hidden");
       el.revealUi.classList.remove("hidden");
       activeMode.renderReveal(el.revealUi, session.lastReveal);

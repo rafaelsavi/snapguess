@@ -809,5 +809,65 @@
   }
 }
 
+/* Interactive hint badge when Unshuffle pins are clustered/spiderfied at overview zoom */
+.shuffle-cluster-hint {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  bottom: auto;
+  z-index: 950;
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 124, 127, 0.35);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--ink, #1e293b);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.2;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.16);
+  cursor: pointer;
+  max-width: calc(100% - 58px);
+  transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.shuffle-cluster-hint:hover {
+  border-color: var(--accent, #0f7c7f);
+  background: #f0fdfa;
+  transform: translateY(-1px);
+}
+
+.shuffle-cluster-hint:focus-visible {
+  outline: 2px solid var(--accent, #0f7c7f);
+  outline-offset: 2px;
+}
+
+.shuffle-cluster-hint.hidden {
+  display: none !important;
+}
+
+.shuffle-cluster-hint-icon {
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+[data-theme="dark"] .shuffle-cluster-hint {
+  background: rgba(23, 32, 51, 0.94);
+  border-color: rgba(45, 212, 191, 0.4);
+  color: #f1f5f9;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme="dark"] .shuffle-cluster-hint:hover {
+  background: #1f2b45;
+  border-color: #2dd4bf;
+}
+
 
 

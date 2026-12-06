@@ -268,6 +268,7 @@ export const el = {
     return document.getElementById("pinpoint-help-close-btn");
   },
   submitAnswer: document.getElementById("submit-answer"),
+  timerStickyShell: document.getElementById("timer-sticky-shell"),
   timerLabel: document.getElementById("timer-label"),
   timerRemaining: document.getElementById("timer-remaining"),
   timerTrack: document.getElementById("timer-track"),

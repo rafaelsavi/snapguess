@@ -9,7 +9,7 @@
   display: grid;
   gap: 1rem;
   animation: slideIn 0.5s ease;
-  overflow-x: hidden;
+  overflow-x: clip;
   box-sizing: border-box;
 }
 
@@ -100,6 +100,10 @@
 }
 
 /* Active game focus mode: hide global navigation, PWA install button, and bottom banner */
+html.game-mode-active {
+  scroll-padding-top: calc(4.75rem + env(safe-area-inset-top, 0px));
+}
+
 html.game-mode-active .header-nav-bar,
 html.game-mode-active #pwa-install-btn,
 html.game-mode-active #pwa-install-banner {
@@ -199,6 +203,11 @@ html.game-mode-active #pwa-install-banner {
 
 #game-card {
   scroll-margin-top: env(safe-area-inset-top, 0px);
+}
+
+#game-card:not(.hidden) {
+  overflow: visible;
+  overflow-anchor: none;
 }
 
 #mode-active-host {

@@ -1,5 +1,35 @@
 /* Countdown Timer Component Styles */
 
+.timer-sticky-shell {
+  position: sticky;
+  top: max(0.35rem, env(safe-area-inset-top, 0px));
+  z-index: 1150;
+  container-type: scroll-state;
+  container-name: game-timer;
+}
+
+#game-card:has(#guessing-ui.hidden) .timer-sticky-shell {
+  display: none;
+}
+
+.timer-sticky-shell .timer-row {
+  margin-top: 0;
+}
+
+@container game-timer scroll-state(stuck: top) {
+  .timer-row {
+    background: rgba(251, 252, 255, 0.94);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
+  }
+
+  [data-theme="dark"] .timer-row {
+    background: rgba(19, 27, 46, 0.94);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  }
+}
+
 .timer-row {
   margin-top: 0.35rem;
   padding: 0.5rem 0.65rem;
@@ -353,5 +383,24 @@
 [data-theme="dark"] .fullscreen-timer .fs-timer-track {
   background: #1e293b;
   border-color: #334155;
+}
+
+@media (max-width: 480px) {
+  .timer-row {
+    padding: 0.4rem 0.55rem;
+  }
+
+  .timer-head {
+    font-size: 0.85rem;
+    margin-bottom: 0.22rem;
+  }
+
+  #timer-remaining {
+    font-size: 0.85rem;
+  }
+
+  .timer-track {
+    height: 10px;
+  }
 }
 
