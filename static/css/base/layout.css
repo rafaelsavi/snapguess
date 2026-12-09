@@ -101,7 +101,8 @@
 
 /* Active game focus mode: hide global navigation, PWA install button, and bottom banner */
 html.game-mode-active {
-  scroll-padding-top: calc(4.75rem + env(safe-area-inset-top, 0px));
+  --sticky-timer-scroll-pad: 4.75rem;
+  scroll-padding-top: calc(var(--sticky-timer-scroll-pad) + env(safe-area-inset-top, 0px));
 }
 
 html.game-mode-active .header-nav-bar,
@@ -208,6 +209,10 @@ html.game-mode-active #pwa-install-banner {
 #game-card:not(.hidden) {
   overflow: visible;
   overflow-anchor: none;
+}
+
+html.game-mode-active #game-card:not(.hidden) {
+  scroll-margin-top: calc(-1 * var(--sticky-timer-scroll-pad));
 }
 
 #mode-active-host {
