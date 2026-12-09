@@ -455,21 +455,23 @@ html.route-non-lobby #leaderboard-card {
 .mode-option .mode-btn {
   width: 100%;
   height: 100%;
-  padding-right: 2.75rem;
+  padding-right: 3.4rem;
 }
 
 .mode-help-btn {
   position: absolute;
-  top: 12px;
-  right: 12px;
-  width: 26px;
-  height: 26px;
+  top: 8px;
+  right: 8px;
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
   border-radius: 50%;
   border: 1.5px solid #cbd5e1;
   background: #ffffff;
   color: #64748b;
   font-family: inherit;
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   font-weight: 700;
   display: flex;
   align-items: center;
@@ -638,20 +640,12 @@ html.route-non-lobby #leaderboard-card {
   align-items: center;
   justify-content: center;
   min-width: 0;
+  min-height: 38px;
 }
 
-@media (max-width: 480px) {
-  .segmented-control {
-    min-height: 40px;
-    padding: 2px;
-    gap: 2px;
-  }
-
-  .segmented-btn {
-    padding: 0.45rem 0.2rem;
-    font-size: 0.78rem;
-    letter-spacing: -0.01em;
-  }
+#round-length .segmented-btn {
+  flex: 1 1 auto;
+  white-space: nowrap;
 }
 
 .segmented-btn:hover {
@@ -697,12 +691,15 @@ html.route-non-lobby #leaderboard-card {
     padding: 0.75rem 0.85rem;
   }
 
+  .mode-option .mode-btn {
+    padding-right: 3.4rem;
+  }
+
   .segmented-btn {
-    white-space: normal;
-    word-break: break-word;
     padding: 0.45rem 0.35rem;
     font-size: 0.82rem;
     line-height: 1.15;
+    min-height: 38px;
   }
 
   .field-head-inline {
@@ -712,6 +709,34 @@ html.route-non-lobby #leaderboard-card {
 
   .field-hint-badge {
     font-size: 0.7rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .segmented-control {
+    min-height: 44px;
+    padding: 2px;
+    gap: 2px;
+  }
+
+  .segmented-btn {
+    padding: 0.45rem 0.25rem;
+    font-size: 0.78rem;
+    letter-spacing: -0.01em;
+    min-height: 38px;
+  }
+
+  #round-length .segmented-btn {
+    white-space: nowrap;
+    padding: 0.45rem 0.3rem;
+    font-size: 0.78rem;
+  }
+}
+
+@media (max-width: 380px) {
+  #round-length .segmented-btn {
+    font-size: 0.74rem;
+    padding: 0.45rem 0.22rem;
   }
 }
 

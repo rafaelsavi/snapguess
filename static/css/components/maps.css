@@ -429,7 +429,38 @@
 
 /* Small dot at the true geographic location of a spiderfied pin */
 .spider-anchor {
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  .map-fullscreen-btn,
+  .map-reset-zoom-btn {
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    min-height: 38px !important;
+  }
+
+  .leaflet-touch .leaflet-bar,
+  .leaflet-bar {
+    width: 38px !important;
+    min-width: 38px !important;
+  }
+
+  .leaflet-bar a,
+  .leaflet-touch .leaflet-bar a {
+    height: 38px !important;
+    line-height: 36px !important;
+  }
+
+  .leaflet-touch .leaflet-control-layers:not(.leaflet-control-layers-expanded),
+  .leaflet-control-layers:not(.leaflet-control-layers-expanded) {
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    min-height: 38px !important;
+  }
 }
 
 .shuffle-pin-marker {

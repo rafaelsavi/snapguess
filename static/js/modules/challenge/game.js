@@ -183,6 +183,7 @@ export const challengeGame = {
     challengeSession.lastRoundResult = null;
     showCard(el.gameCard);
     if (el.gameRestartBtn) el.gameRestartBtn.classList.add("hidden");
+    if (el.timerStickyShell) el.timerStickyShell.classList.remove("hidden");
     if (el.guessingUi) el.guessingUi.classList.remove("hidden");
     if (el.revealUi) el.revealUi.classList.add("hidden");
     if (el.passOverlay) el.passOverlay.classList.add("hidden");
@@ -238,15 +239,17 @@ export const challengeGame = {
     if (state.submitting || !state.currentQuestion) return;
     const isTimedOut = Boolean(fromTimeout || state.timedOut);
     const totalSec = state.timerTotalSeconds || 0;
-    const remainingSec = state.timerRemainingSeconds || 0;
+    const remainingSec =
+      state.timerEndTimeMs && !isTimedOut
+        ? Math.max(0, (state.timerEndTimeMs - Date.now()) / 1000)
+        : (state.timerRemainingSeconds || 0);
     const perfElapsed = Math.max(
       0.1,
       (performance.now() - (challengeSession.questionStartTime || performance.now())) / 1000
     );
-    const elapsedSeconds =
-      totalSec > 0
-        ? (isTimedOut ? totalSec : Math.max(0.1, totalSec - remainingSec))
-        : perfElapsed;
+    const elapsedSeconds = isTimedOut
+      ? totalSec
+      : Math.round(Math.max(0.1, totalSec > 0 ? totalSec - remainingSec : perfElapsed) * 100) / 100;
 
     state.submitting = true;
     updateSubmitState();

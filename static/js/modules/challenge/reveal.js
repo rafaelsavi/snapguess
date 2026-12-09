@@ -34,6 +34,7 @@ export const challengeReveal = {
       el.leaderboardCard.classList.add("hidden");
     }
     if (el.revealRestartBtn) el.revealRestartBtn.classList.add("hidden");
+    if (el.timerStickyShell) el.timerStickyShell.classList.add("hidden");
     if (el.guessingUi) el.guessingUi.classList.add("hidden");
     if (el.revealUi) el.revealUi.classList.remove("hidden");
 

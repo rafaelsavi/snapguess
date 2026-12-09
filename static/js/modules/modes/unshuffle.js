@@ -1251,7 +1251,9 @@ function updateShuffleMapMarkers(pins) {
 
 function renderShuffleMap(containerEl, pins, questionData) {
   if (!window.L) return;
+  const CLUSTER_ZOOM_MAX = 18;
   shuffleMarkers = {};
+  spiderLines = {};
 
   const mapShell = containerEl.id ? containerEl : (el.shuffleMapShell || document.getElementById("shuffle-map-shell"));
   const map = createStandardMap(mapShell, { existingMap: state.guessMap, titleKey: "game.fullscreen_map_title" });
@@ -1290,16 +1292,72 @@ function renderShuffleMap(containerEl, pins, questionData) {
         const photo = (questionData.batch_photos || []).find((p) => p.photo_id === assignedPhotoId);
         if (photo?.media_url) {
           openPhotoLightbox(photo.media_url);
+          return;
         }
+      }
+      if (!map._isDisposed && marker._spiderClusterCoords && marker._spiderClusterCoords.length > 1) {
+        map.fitBounds(
+          L.latLngBounds(marker._spiderClusterCoords.map((c) => [c.lat, c.lng])),
+          { padding: [60, 60], maxZoom: CLUSTER_ZOOM_MAX }
+        );
       }
     });
   });
 
-  // Register zoom-aware spiderfy: runs once after initial fit and on every zoom change.
-  map.on("zoomend", () => applySpiderfy(map, truePinCoords, shuffleMarkers, spiderLines, getPinColor));
+  let clusterHintBtn = null;
+  let activeClusterGroups = [];
+  if (mapShell) {
+    mapShell.querySelectorAll(".shuffle-cluster-hint").forEach((node) => node.remove());
+    clusterHintBtn = document.createElement("button");
+    clusterHintBtn.type = "button";
+    clusterHintBtn.id = "shuffle-cluster-hint";
+    clusterHintBtn.className = "shuffle-cluster-hint leaflet-control hidden";
+    clusterHintBtn.setAttribute("data-i18n-aria-label", "game.shuffle_cluster_zoom_aria");
+    clusterHintBtn.setAttribute("aria-label", t("game.shuffle_cluster_zoom_aria"));
+
+    const hintIcon = document.createElement("span");
+    hintIcon.className = "shuffle-cluster-hint-icon";
+    hintIcon.setAttribute("aria-hidden", "true");
+    hintIcon.textContent = "🔍";
+
+    const hintText = document.createElement("span");
+    hintText.className = "shuffle-cluster-hint-text";
+    hintText.setAttribute("data-i18n", "game.shuffle_cluster_zoom_hint");
+    hintText.textContent = t("game.shuffle_cluster_zoom_hint");
+
+    clusterHintBtn.append(hintIcon, hintText);
+    if (L.DomEvent) {
+      L.DomEvent.disableClickPropagation(clusterHintBtn);
+      L.DomEvent.disableScrollPropagation(clusterHintBtn);
+    }
+    clusterHintBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const targetGroup = activeClusterGroups[0];
+      if (targetGroup && targetGroup.length > 0 && !map._isDisposed) {
+        map.fitBounds(
+          L.latLngBounds(targetGroup.map((c) => [c.lat, c.lng])),
+          { padding: [60, 60], maxZoom: CLUSTER_ZOOM_MAX }
+        );
+      }
+    });
+    mapShell.appendChild(clusterHintBtn);
+  }
+
+  const updateClusterSpiderfy = () => {
+    const result = applySpiderfy(map, truePinCoords, shuffleMarkers, spiderLines, getPinColor);
+    activeClusterGroups = result?.spiderfiedGroups || [];
+    if (clusterHintBtn) {
+      const canZoomCloser = typeof map.getZoom === "function" ? map.getZoom() < CLUSTER_ZOOM_MAX : true;
+      clusterHintBtn.classList.toggle("hidden", activeClusterGroups.length === 0 || !canZoomCloser);
+    }
+  };
+
+  // Register zoom-aware spiderfy before initial fit so synchronous fits trigger reliably.
+  map.on("zoomend", updateClusterSpiderfy);
   if (pins.length > 0 && bounds.isValid()) {
+    map.once("moveend", updateClusterSpiderfy);
     fitMapToBounds(map, bounds, { padding: [50, 50], maxZoom: 15 });
-    map.once("moveend", () => applySpiderfy(map, truePinCoords, shuffleMarkers, spiderLines, getPinColor));
+    updateClusterSpiderfy();
   }
 }
 
@@ -1381,15 +1439,15 @@ function renderBatchRevealMap(containerEl, batchItems) {
   });
   _revealMarkerByKey = revealMarkerByKey;
 
-  // Register zoom-aware spiderfy.
-  map.on("zoomend", () =>
-    applySpiderfy(map, revealTrueCoords, revealMarkerByKey, revealSpiderLines, getPinColor)
-  );
+  // Register zoom-aware spiderfy before initial fit so synchronous fits trigger reliably.
+  const updateRevealSpiderfy = () => {
+    applySpiderfy(map, revealTrueCoords, revealMarkerByKey, revealSpiderLines, getPinColor);
+  };
+  map.on("zoomend", updateRevealSpiderfy);
   if (validItems.length > 0 && bounds.isValid()) {
+    map.once("moveend", updateRevealSpiderfy);
     fitMapToBounds(map, bounds, { padding: [50, 50], maxZoom: 15 });
-    map.once("moveend", () =>
-      applySpiderfy(map, revealTrueCoords, revealMarkerByKey, revealSpiderLines, getPinColor)
-    );
+    updateRevealSpiderfy();
   }
 }
 

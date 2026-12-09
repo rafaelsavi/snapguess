@@ -2009,6 +2009,7 @@ def test_challenge_unshuffle_uses_per_round_batch_decay_matching_local_mode(tmp_
         'paris-2': 1,
         'paris-3': 2,
     }
+    assert all(b['media_url'] == f'/play/media/{token}/{b["photo_id"]}' for b in ans_data['batch_reveal'])
 
 
 def test_legacy_v456_challenge_backward_compatibility(tmp_path: Path) -> None:

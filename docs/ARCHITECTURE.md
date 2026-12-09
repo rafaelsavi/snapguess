@@ -141,7 +141,7 @@ snapguess/
         ├── router.js    Client-side History API router (normalizePath, parseRoute, navigateBack, setNavigationGuard).
         ├── setup_filters.js Setup filter controls, dependent cities, persistence, and live preflight.
         ├── game_settings.js Normalizes and persists game mode, guess modes, round count, and round length in localStorage.
-        ├── shortcuts.js Global keyboard navigation (<kbd>Space</kbd> / <kbd>Enter</kbd>).
+        ├── shortcuts.js Global keyboard navigation (<kbd>Space</kbd> / <kbd>Enter</kbd> primary action, <kbd>M</kbd> map fullscreen, <kbd>F</kbd> photo lightbox).
         ├── state.js     Centralized reactive application state store.
         ├── sync.js      Library metadata sync trigger, polling, and status badges.
         ├── theme.js     Clear / Dark theme controller with instant toggle and zero-flash localStorage persistence.
@@ -156,6 +156,7 @@ snapguess/
     │   ├── test_date_selection.py Timeline range slider and single year/month selection.
     │   ├── test_filters_accordion.py Filter accordion expansion and preflight reactivity.
     │   ├── test_language_switch.py Dynamic bilingual toggle and label reactivity.
+    │   ├── test_mobile_ergonomics.py Mobile viewport layout (<kbd>360px–390px</kbd>), sticky timer, touch targets, and Unshuffle cluster zoom.
     │   ├── test_pinpoint_gameplay.py Pinpoint Leaflet pin placement, polyline, and reveal.
     │   ├── test_preflight_guess_mode.py Preflight validation for location and date game modes.
     │   ├── test_replay_catalog_challenge_chip.py Challenge badge and type chips in replay catalog.

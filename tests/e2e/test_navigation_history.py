@@ -168,3 +168,132 @@ async def test_replay_back_from_player_profile_returns_to_profile(page: Page) ->
     await expect(page.locator('#stats-page-card')).to_be_visible()
     await expect(page.locator('.player-hero-name')).to_have_text('Alice')
     assert '/players/Alice' in page.url
+
+
+async def test_nav_tab_clears_query_params_and_preserves_back_history(page: Page) -> None:
+    """Clicking Players or Replays nav tabs clears query params/inputs, while filtering keeps appIndex intact."""
+
+    async def handle_players_route(route):
+        await route.fulfill(
+            status=200,
+            content_type='application/json',
+            json=[
+                {
+                    'player_name': 'Alice',
+                    'avatar_color': '#ff5722',
+                    'matches_played': 3,
+                    'win_rate_pct': 66.7,
+                    'career_points': 12500,
+                    'last_played_at': '2026-03-01T12:00:00Z',
+                }
+            ],
+        )
+
+    async def handle_profile_route(route):
+        await route.fulfill(
+            status=200,
+            content_type='application/json',
+            json={
+                'player': {
+                    'player_name': 'Alice',
+                    'avatar_color': '#ff5722',
+                    'first_played_at': '2026-01-01T12:00:00Z',
+                    'matches_played': 1,
+                    'matches_won': 1,
+                    'win_rate_pct': 100.0,
+                    'career_points': 5000,
+                    'avg_accuracy_pct': 98.5,
+                    'peak_match_accuracy_pct': 98.5,
+                    'podiums_count': 1,
+                },
+                'analytics': {
+                    'best_distance_km': 1.2,
+                    'perfect_location_rounds_count': 1,
+                    'avg_location_accuracy_pct': 98.5,
+                    'avg_date_accuracy_pct': 95.0,
+                    'exact_year_month_pct': 100.0,
+                    'exact_year_pct': 100.0,
+                    'perfect_date_rounds_count': 1,
+                    'avg_response_time_seconds': 4.0,
+                    'fastest_response_time_seconds': 4.0,
+                    'total_active_time_seconds': 60,
+                    'preferred_cadence': 'Casual',
+                    'location_tiers': [],
+                    'date_tiers': [],
+                    'mode_mastery': [],
+                },
+                'recent_matches': [],
+            },
+        )
+
+    async def handle_matches_route(route):
+        await route.fulfill(
+            status=200,
+            content_type='application/json',
+            json=[
+                {
+                    'match_id': 'replay-alice-1',
+                    'played_at': '2026-03-01T12:00:00Z',
+                    'game_mode': 'unshuffle',
+                    'play_mode': 'challenge',
+                    'total_rounds': 3,
+                    'top_accuracy_pct': 92.0,
+                    'player_count': 2,
+                    'winner_name': 'Alice',
+                    'players': [
+                        {'player_name': 'Alice', 'color': '#ff5722', 'total_score': 4600, 'accuracy_pct': 92.0}
+                    ],
+                }
+            ],
+        )
+
+    await page.route('**/api/players?*', handle_players_route)
+    await page.route('**/api/players/Alice/profile*', handle_profile_route)
+    await page.route('**/api/matches?*', handle_matches_route)
+
+    # 1. Players query param clearing via #stats-nav-btn
+    await page.goto('/players?search=Alice&sort=name')
+    await expect(page.locator('#stats-page-card')).to_be_visible()
+    await expect(page.locator('#stats-players-search')).to_have_value('Alice')
+    await expect(page.locator('#stats-players-sort')).to_have_value('name')
+
+    await page.locator('#stats-nav-btn').click()
+    await page.wait_for_function("() => window.location.pathname === '/players' && window.location.search === ''")
+    await expect(page.locator('#stats-players-search')).to_have_value('')
+    await expect(page.locator('#stats-players-sort')).to_have_value('matches')
+
+    # 2. Replays query param clearing via #replays-nav-btn
+    await page.goto('/replays?search=Alice&mode=unshuffle&type=challenge&sort=oldest')
+    await expect(page.locator('#replays-page-card')).to_be_visible()
+    await expect(page.locator('#stats-replays-player-search')).to_have_value('Alice')
+    await expect(page.locator('#stats-replays-mode-filter')).to_have_value('unshuffle')
+    await expect(page.locator('#stats-replays-type-filter')).to_have_value('challenge')
+    await expect(page.locator('#stats-replays-sort-select')).to_have_value('oldest')
+
+    await page.locator('#replays-nav-btn').click()
+    await page.wait_for_function("() => window.location.pathname === '/replays' && window.location.search === ''")
+    await expect(page.locator('#stats-replays-player-search')).to_have_value('')
+    await expect(page.locator('#stats-replays-mode-filter')).to_have_value('all')
+    await expect(page.locator('#stats-replays-type-filter')).to_have_value('all')
+    await expect(page.locator('#stats-replays-sort-select')).to_have_value('newest')
+
+    # 3. Filtering in Players preserves appIndex so profile back returns to /players?search=Alice
+    await page.goto('/')
+    await page.locator('#stats-nav-btn').click()
+    await expect(page.locator('#stats-page-card')).to_be_visible()
+
+    await page.locator('#stats-players-search').fill('Alice')
+    await page.wait_for_function(
+        "() => window.location.pathname === '/players' && window.location.search === '?search=Alice'"
+    )
+
+    player_card = page.locator('.player-card[data-player="Alice"]')
+    await expect(player_card).to_be_visible()
+    await player_card.click()
+    await expect(page.locator('.player-hero-name')).to_have_text('Alice')
+
+    await page.locator('#profile-back-to-hub-btn').click()
+    await page.wait_for_function(
+        "() => window.location.pathname === '/players' && window.location.search === '?search=Alice'"
+    )
+    await expect(page.locator('#stats-players-search')).to_have_value('Alice')

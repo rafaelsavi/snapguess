@@ -29,7 +29,6 @@ import { api, getAuthMe, hasRole } from "./modules/api.js";
 import {
   toggleMapFullscreen,
   syncFullscreenButtons,
-  updateMapLayerControls,
   refitAllMaps,
   refreshMapsLanguage,
   initMapFullscreenControls,
@@ -130,6 +129,7 @@ async function routeToActiveGame(matchId) {
 
     // 1. If user was on Round Reveal when reloading, restore it without advancing round
     if (session.currentScreen === "reveal" && session.lastReveal) {
+      if (el.timerStickyShell) el.timerStickyShell.classList.add("hidden");
       el.guessingUi.classList.add("hidden");
       el.revealUi.classList.remove("hidden");
       activeMode.renderReveal(el.revealUi, session.lastReveal);
@@ -458,26 +458,6 @@ window.addEventListener("beforeunload", handleBeforeUnload);
 });
 
 bindGlobalShortcuts({
-  onSubmitAnswer: () => {
-    const isTimedOut = Boolean(state.timedOut);
-    if (challenge.isActive()) {
-      challenge.submitAnswer(isTimedOut).catch((err) => showAlert(err.message || err));
-      return;
-    }
-    submitAnswer(isTimedOut).catch((err) => showAlert(err.message || err));
-  },
-  onNextRound: () => {
-    if (challenge.isActive()) {
-      challenge.handleNextRound();
-      return;
-    }
-    handleNextRound().catch((err) => showAlert(err.message || err));
-  },
-  onPlayerReady: () => {
-    if (!el.passOverlay.classList.contains("hidden")) {
-      el.readyBtn.click();
-    }
-  },
   onToggleFullscreen: () => {
     if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => { });
@@ -503,34 +483,6 @@ bindGlobalShortcuts({
   onTogglePhotoFullscreen: () => {
     const activeMode = getActiveMode();
     activeMode?.togglePhotoFullscreen?.();
-  },
-  onToggleAudio: () => {
-    toggleAudio();
-    updateAudioUi();
-  },
-  onToggleLanguage: () => {
-    toggleLanguage();
-    refreshActiveScreenLanguage();
-  },
-  onReturnToLobby: () => {
-    if (challenge.isActive() || isGameActive()) {
-      handleAbandonGame("exit");
-    } else if (!el.summaryCard.classList.contains("hidden") || (el.challengeCard && !el.challengeCard.classList.contains("hidden"))) {
-      returnToSetup();
-    }
-  },
-  onRestartMatch: () => {
-    if (challenge.isActive()) {
-      return;
-    }
-    if (isGameActive()) {
-      handleAbandonGame("restart");
-    } else if (!el.summaryCard.classList.contains("hidden")) {
-      restartSameGame().catch((err) => showAlert(err.message || err));
-    }
-  },
-  onToggleMapLayer: (layerType) => {
-    updateMapLayerControls(layerType);
   },
 });
 
@@ -601,15 +553,21 @@ function applyUiConfig(config) {
   if (config.tile_config) {
     state.tileConfig = config.tile_config;
   }
+  let languageChanged = false;
   if (config.language && !localStorage.getItem("snapguess_language")) {
     const lang = normalizeLanguage(config.language);
     if (lang) {
+      languageChanged = lang !== state.language;
       state.language = lang;
       localStorage.setItem("snapguess_language", lang);
       updateLanguageUi();
     }
   }
-  applyLanguage();
+  if (languageChanged) {
+    refreshActiveScreenLanguage();
+  } else {
+    applyLanguage();
+  }
 }
 
 let isLobbyInitialized = false;

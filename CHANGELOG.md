@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.6.1] - 2026-12-09
+
+### Changed
+
+- **Sticky Mobile Round Timer**: The countdown bar now stays pinned at the top of the screen while scrolling through photos, map controls, and Unshuffle cards during timed rounds.
+- **Clearer Unshuffle Timeline & Clustered Pin Zoom**: Updated Unshuffle timeline endpoints to **Oldest** / **Newest** (*Mais antiga* / *Mais recente* in Portuguese), and made clustered pins tappable (with a subtle zoom hint) so overlapping pins expand smoothly on mobile and desktop.
+- **Mobile Setup & Touch Target Polish**: Enlarged compact buttons and map controls to comfortable mobile touch targets, prevented `"Unlimited"` / `"Ilimitado"` from wrapping mid-word on narrow phone screens, and removed redundant filter bar label text on desktop.
+
+### Fixed
+
+- **Startup Language Consistency**: When a server's default language overrides the browser locale on first visit, interactive setup inputs, filter controls, and sync indicators now update to the configured language immediately without requiring a refresh.
+- **Public Challenge Unshuffle Reveal Photos & Error Handling**: Fixed Unshuffle reveal photo URLs on public challenge links, ensured API error messages accurately reflect conflict and session status codes, and hardened map cleanup during rapid screen transitions.
+- **Player Directory & Replay Filter Reset**: Clicking the **Players** or **Replays** navigation tabs while filters or search terms are active now clears URL query parameters and resets the search and filter inputs cleanly, while keeping browser Back navigation intact.
+
 ## [4.6.0] - 2026-12-06
 
 ### Changed

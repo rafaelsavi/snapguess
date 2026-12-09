@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 
 from playwright.async_api import Page, expect
@@ -222,11 +223,11 @@ async def test_unshuffle_gameplay_dynamic_language_switch(page: Page) -> None:
     # 1. Verify English timeline headers and rank button titles
     oldest_header = page.locator('#shuffle-cards-list .shuffle-timeline-header.oldest')
     if await oldest_header.is_visible():
-        await expect(oldest_header).to_contain_text('First')
+        await expect(oldest_header).to_contain_text('Oldest')
 
     newest_header = page.locator('#shuffle-cards-list .shuffle-timeline-header.newest')
     if await newest_header.is_visible():
-        await expect(newest_header).to_contain_text('Last')
+        await expect(newest_header).to_contain_text('Newest')
 
     down_btn = cards.first.locator("button.shuffle-rank-btn:has-text('▼')")
     await expect(down_btn).to_have_attribute('title', 'Move Down (Later)')
@@ -238,9 +239,9 @@ async def test_unshuffle_gameplay_dynamic_language_switch(page: Page) -> None:
     await _toggle_language(page)
 
     if await oldest_header.is_visible():
-        await expect(oldest_header).to_contain_text('Primeira')
+        await expect(oldest_header).to_contain_text('Mais antiga')
     if await newest_header.is_visible():
-        await expect(newest_header).to_contain_text('Última')
+        await expect(newest_header).to_contain_text('Mais recente')
 
     # Verify buttons dynamically updated their titles
     await expect(down_btn).to_have_attribute('title', 'Mover para Baixo (Mais Recente)')
@@ -249,9 +250,9 @@ async def test_unshuffle_gameplay_dynamic_language_switch(page: Page) -> None:
     # 3. Toggle back to English
     await _toggle_language(page)
     if await oldest_header.is_visible():
-        await expect(oldest_header).to_contain_text('First')
+        await expect(oldest_header).to_contain_text('Oldest')
     if await newest_header.is_visible():
-        await expect(newest_header).to_contain_text('Last')
+        await expect(newest_header).to_contain_text('Newest')
     await expect(down_btn).to_have_attribute('title', 'Move Down (Later)')
     await expect(up_btn).to_have_attribute('title', 'Move Up (Earlier)')
 
@@ -571,3 +572,56 @@ async def test_date_formatters_use_today_and_yesterday_labels(page: Page) -> Non
     assert ':37' in portuguese['yesterdayDateTime']
     assert portuguese['utcToday'] == 'Hoje'
     assert portuguese['older'] not in {'Hoje', 'Ontem'}
+
+
+async def test_startup_ui_config_language_race_updates_imperative_components(page: Page, e2e_server: str) -> None:
+    """Verify cold-start /api/ui-config overriding browser locale re-translates imperative components."""
+    browser = page.context.browser
+    assert browser is not None
+    pt_context = await browser.new_context(
+        viewport={'width': 1280, 'height': 800},
+        base_url=e2e_server,
+        locale='pt-BR',
+    )
+    errors: list[str] = []
+    try:
+        pt_page = await pt_context.new_page()
+        pt_page.on('pageerror', lambda err: errors.append(f'[{pt_page.url}] {err}'))
+
+        async def handle_delayed_ui_config(route) -> None:
+            await asyncio.sleep(0.25)
+            response = await route.fetch()
+            body = await response.json()
+            body['language'] = 'en-US'
+            await route.fulfill(
+                status=response.status,
+                headers=response.headers,
+                json=body,
+            )
+
+        await pt_page.route('**/api/ui-config', handle_delayed_ui_config)
+        await pt_page.goto('/')
+        await pt_page.wait_for_selector('#setup-card')
+        await pt_page.wait_for_function("() => localStorage.getItem('snapguess_language') === 'en-US'")
+
+        # Open Prepare Game modal to inspect imperative PlayerInput strings
+        await pt_page.locator('#prepare-game-btn').click()
+        modal = pt_page.locator('#prepare-game-modal')
+        await expect(modal).to_be_visible()
+        await expect(pt_page.locator('#player-text-input')).to_have_attribute('placeholder', 'Add player name...')
+        await expect(pt_page.locator('#player-add-btn .add-btn-label')).to_have_text('Add')
+        await expect(pt_page.locator('#player-count-badge')).to_have_text('1 player (Solo)')
+
+        await pt_page.locator('#prepare-modal-close-btn').click()
+        await expect(modal).to_be_hidden()
+
+        # Expand filters accordion and verify MultiSelect placeholders switched to English
+        await pt_page.locator('#filters-toggle-btn').click()
+        await expect(pt_page.locator('#filters-accordion-content')).to_be_visible()
+        await expect(pt_page.locator('#library-multi-select .multi-select-search')).to_have_attribute(
+            'placeholder', 'Search libraries...'
+        )
+    finally:
+        await pt_context.close()
+
+    assert not errors, f'Client page errors detected: {errors}'

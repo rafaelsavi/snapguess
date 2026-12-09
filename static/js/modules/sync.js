@@ -27,7 +27,9 @@ function updateCooldownUI() {
     el.syncLibraryBtn.classList.toggle("cooldown", active);
     el.syncLibraryBtn.disabled = active;
     if (active) {
-      el.syncLibraryBtn.title = t("setup.sync_cooldown_active", _cooldownRemaining);
+      const label = t("setup.sync_cooldown_active", _cooldownRemaining);
+      el.syncLibraryBtn.title = label;
+      el.syncLibraryBtn.setAttribute("aria-label", label);
     }
   }
 }
@@ -109,6 +111,7 @@ export function renderSyncStatus(status) {
     } else {
       el.syncLibraryBtn.title = t("setup.sync_title");
     }
+    el.syncLibraryBtn.setAttribute("aria-label", el.syncLibraryBtn.title);
   }
   if (el.syncBtnLabel) {
     if (isSyncing) {

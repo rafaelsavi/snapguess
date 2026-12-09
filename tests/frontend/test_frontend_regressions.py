@@ -798,10 +798,10 @@ def test_challenge_mode_disallows_game_restart() -> None:
     # 4. common.js guards confirmAbandonMatch
     assert 'action === "restart" && challenge' in common_js
 
-    # 5. app.js binds guards on restart buttons and keyboard shortcuts
+    # 5. app.js binds guards on restart buttons and removes dead shortcut callbacks
     assert 'bindClick(el.gameRestartBtn, () => {\n  if (challenge.isActive()) return;' in app_js
     assert 'bindClick(el.revealRestartBtn, () => {\n  if (challenge.isActive()) return;' in app_js
-    assert 'onRestartMatch: () => {\n    if (challenge.isActive()) {\n      return;' in app_js
+    assert 'onRestartMatch' not in app_js
 
 
 def test_challenges_hub_list_updates_language_dynamically() -> None:
@@ -3387,3 +3387,84 @@ def test_pinpoint_neutral_date_placeholders_and_submit_gating() -> None:
     assert 'if (isFullRoundPerfect)' in pinpoint_js
     awards_js = (JS_DIR / 'modules' / 'summary' / 'awards.js').read_text(encoding='utf-8')
     assert awards_js.count('if (allLocPerfect && allDatePerfect && (hasLoc || hasDate))') == 2
+
+    # 6. api.js preserves HTTP status codes and Challenge submit computes elapsed time from timerEndTimeMs
+    api_js = (JS_DIR / 'modules' / 'api.js').read_text(encoding='utf-8')
+    ch_game_js = (JS_DIR / 'modules' / 'challenge' / 'game.js').read_text(encoding='utf-8')
+    assert 'err.status = response.status;' in api_js
+    assert 'state.timerEndTimeMs && !isTimedOut' in ch_game_js
+    assert 'map._isDisposed = true;' in maps_js
+    assert 'map.stop?.();' in maps_js
+
+    # 7. applyUiConfig refreshes imperative components when startup ui-config overrides browser locale
+    app_js = (JS_DIR / 'app.js').read_text(encoding='utf-8')
+    apply_ui_block = app_js.split('function applyUiConfig(config) {')[1].split('\nlet isLobbyInitialized')[0]
+    assert 'languageChanged = lang !== state.language;' in apply_ui_block
+    assert 'refreshActiveScreenLanguage();' in apply_ui_block
+
+
+def test_router_query_parameter_clearing_and_active_shortcuts() -> None:
+    """Verify router compares full path+query, directories keep appIndex, and app.js binds only active shortcuts."""
+    router_js = (JS_DIR / 'modules' / 'router.js').read_text(encoding='utf-8')
+    stats_js = (JS_DIR / 'modules' / 'screens' / 'stats.js').read_text(encoding='utf-8')
+    replay_js = (JS_DIR / 'modules' / 'screens' / 'replay.js').read_text(encoding='utf-8')
+    app_js = (JS_DIR / 'app.js').read_text(encoding='utf-8')
+
+    # 1. router.js tracks pathname + search and does not short-circuit on pathname alone
+    assert 'window.location.pathname !== targetPath' not in router_js
+    assert 'currentBrowserPath !== targetPath' in router_js
+    assert 'normalizePath(window.location.pathname + window.location.search)' in router_js
+
+    # 2. stats.js and replay.js preserve router appIndex via navigate(..., replace/silent/force)
+    assert 'window.history.replaceState({ path: newPath }' not in stats_js
+    assert 'window.history.replaceState({ path: newPath }' not in replay_js
+    assert 'navigate(newPath, { replace: true, silent: true, force: true })' in stats_js
+    assert 'navigate(newPath, { replace: true, silent: true, force: true })' in replay_js
+
+    # 3. app.js binds only shortcuts wired by shortcuts.js (onToggleFullscreen, onTogglePhotoFullscreen)
+    shortcuts_block = app_js.split('bindGlobalShortcuts({')[1].split('\n});')[0]
+    assert 'onToggleFullscreen' in shortcuts_block
+    assert 'onTogglePhotoFullscreen' in shortcuts_block
+    for dead_cb in (
+        'onSubmitAnswer',
+        'onNextRound',
+        'onPlayerReady',
+        'onToggleAudio',
+        'onToggleLanguage',
+        'onReturnToLobby',
+        'onRestartMatch',
+        'onToggleMapLayer',
+    ):
+        assert dead_cb not in shortcuts_block
+
+
+def test_unshuffle_cluster_hint_cleanup_spiderfy_timing_and_sticky_timer_cascade() -> None:
+    """Verify cluster hint cleanup across rounds, moveend timing before fitMapToBounds, and timer cascade order."""
+    unshuffle_js = (JS_DIR / 'modules' / 'modes' / 'unshuffle.js').read_text(encoding='utf-8')
+    maps_js = (JS_DIR / 'modules' / 'maps.js').read_text(encoding='utf-8')
+    timer_css = (STATIC_DIR / 'css' / 'components' / 'timer.css').read_text(encoding='utf-8')
+
+    # 1. unshuffle.js cleans prior hints, hides at CLUSTER_ZOOM_MAX, and registers moveend before fitMapToBounds
+    assert 'mapShell.querySelectorAll(".shuffle-cluster-hint").forEach((node) => node.remove());' in unshuffle_js
+    assert 'map.getZoom() < CLUSTER_ZOOM_MAX' in unshuffle_js
+    shuffle_map_block = unshuffle_js.split('function renderShuffleMap(')[1].split('function renderBatchRevealMap(')[0]
+    assert shuffle_map_block.index('map.once("moveend", updateClusterSpiderfy)') < shuffle_map_block.index(
+        'fitMapToBounds(map, bounds'
+    )
+    reveal_map_block = unshuffle_js.split('function renderBatchRevealMap(')[1]
+    assert reveal_map_block.index('map.once("moveend", updateRevealSpiderfy)') < reveal_map_block.index(
+        'fitMapToBounds(map, bounds'
+    )
+
+    # 2. maps.js guards disposed maps on anchor clicks (maxZoom: 18) and registers moveend before fitMapToBounds
+    assert '!map._isDisposed && window.L && targetCoords.length > 0' in maps_js
+    assert '{ padding: [60, 60], maxZoom: 18 }' in maps_js
+    journey_block = maps_js.split('export function renderJourneyMap(')[1].split('export function fitMapToBounds(')[0]
+    assert journey_block.index('mapInstance.once("moveend", triggerSpiderfy)') < journey_block.index(
+        'fitMapToBounds(mapInstance, points'
+    )
+
+    # 3. timer.css places scroll-state(stuck: top) after dark-mode .timer-row so cascade applies in both themes
+    assert timer_css.index('[data-theme="dark"] .timer-row {') < timer_css.index(
+        '@container game-timer scroll-state(stuck: top)'
+    )

@@ -284,6 +284,22 @@ export function registerActiveMap(map) {
 
 export function unregisterActiveMap(map) {
   if (map) {
+    map._isDisposed = true;
+    if (map._fitRafId != null) {
+      try {
+        cancelAnimationFrame(map._fitRafId);
+      } catch (_) {}
+      map._fitRafId = null;
+    }
+    if (map._fitTimerId != null) {
+      try {
+        clearTimeout(map._fitTimerId);
+      } catch (_) {}
+      map._fitTimerId = null;
+    }
+    try {
+      map.stop?.();
+    } catch (_) {}
     if (map._resizeObserver) {
       try {
         map._resizeObserver.disconnect();
@@ -368,17 +384,17 @@ export function refreshMapsLanguage() {
  * repetition appear above and below the world map.
  */
 export function updateMapMinZoom(map) {
-  if (!map || !map.getContainer) return;
+  if (!map || map._isDisposed || !map._mapPane || !map.getContainer) return;
   try {
     const container = map.getContainer();
-    if (!container) return;
+    if (!container || !document.body.contains(container)) return;
     const height = container.clientHeight || container.offsetHeight || 0;
     if (height <= 0) return;
     const minZoom = Math.max(1, Math.ceil(Math.log2(height / 256)));
     if (map.getMinZoom() !== minZoom) {
       map.setMinZoom(minZoom);
       if (map.getZoom() < minZoom) {
-        map.setZoom(minZoom);
+        map.setZoom(minZoom, { animate: false });
       }
     }
   } catch (_) {}
@@ -397,11 +413,8 @@ export function createStandardMap(containerOrEl, options = {}) {
 
   if (options.existingMap) {
     try {
-      if (options.existingMap._resizeObserver) {
-        options.existingMap._resizeObserver.disconnect();
-      }
-      options.existingMap.remove();
       unregisterActiveMap(options.existingMap);
+      options.existingMap.remove();
     } catch (_) {}
   }
 
@@ -647,7 +660,9 @@ export function applySpiderfy(
   map, trueCoords, markerByKey, spiderLines, getColor,
   overlapThreshold = 18, spiderRadius = 30,
 ) {
-  if (!map || !trueCoords) return;
+  if (!map || map._isDisposed || !map._mapPane || !trueCoords) {
+    return { spiderfiedGroups: [] };
+  }
 
   const pinEntries = Object.entries(trueCoords).filter(
     ([, coord]) =>
@@ -657,7 +672,7 @@ export function applySpiderfy(
       Number.isFinite(coord.lat) &&
       Number.isFinite(coord.lng)
   );
-  if (pinEntries.length === 0) return;
+  if (pinEntries.length === 0) return { spiderfiedGroups: [] };
 
   // Convert every pin's true coordinate to screen pixels.
   const pinPixels = pinEntries.map(([key, coord]) => ({
@@ -685,12 +700,18 @@ export function applySpiderfy(
     groups.push(group);
   }
 
+  const spiderfiedGroups = [];
+
   groups.forEach((group) => {
     if (group.length === 1) {
       // Isolated pin — restore true position and remove any stale connector.
       const { key, coord } = pinPixels[group[0]];
       const marker = markerByKey[key];
-      if (marker) marker.setLatLng([coord.lat, coord.lng]);
+      if (marker) {
+        delete marker._spiderClusterCoords;
+        marker.getElement?.()?.classList.remove("is-spiderfied");
+        marker.setLatLng([coord.lat, coord.lng]);
+      }
       if (spiderLines[key]) {
         if (spiderLines[key]._anchor) map.removeLayer(spiderLines[key]._anchor);
         map.removeLayer(spiderLines[key]);
@@ -699,6 +720,9 @@ export function applySpiderfy(
     } else {
       // Overlapping group — spread each pin along the vector it already has
       // relative to the group centroid in pixel space.
+      const clusterCoords = group.map((i) => ({ lat: pinPixels[i].coord.lat, lng: pinPixels[i].coord.lng }));
+      spiderfiedGroups.push(clusterCoords);
+
       const centerX = group.reduce((s, i) => s + pinPixels[i].point.x, 0) / group.length;
       const centerY = group.reduce((s, i) => s + pinPixels[i].point.y, 0) / group.length;
 
@@ -706,6 +730,9 @@ export function applySpiderfy(
         const { key, coord } = pinPixels[idx];
         const marker = markerByKey[key];
         if (!marker) return;
+
+        marker._spiderClusterCoords = clusterCoords;
+        marker.getElement?.()?.classList.add("is-spiderfied");
 
         // Displacement of this pin's true position from the centroid.
         const dx = pinPixels[idx].point.x - centerX;
@@ -731,6 +758,9 @@ export function applySpiderfy(
         const trueLatLng = [coord.lat, coord.lng];
         if (spiderLines[key]) {
           spiderLines[key].setLatLngs([trueLatLng, spreadLatLng]);
+          if (spiderLines[key]._anchor) {
+            spiderLines[key]._anchor._clusterCoords = clusterCoords;
+          }
         } else {
           spiderLines[key] = L.polyline([trueLatLng, spreadLatLng], {
             color: getColor(key),
@@ -740,7 +770,7 @@ export function applySpiderfy(
           }).addTo(map);
           spiderLines[key].bringToBack();
           // Small dot anchoring the line to the true geographic location.
-          spiderLines[key]._anchor = L.circleMarker(trueLatLng, {
+          const anchor = L.circleMarker(trueLatLng, {
             radius: 4,
             color: "#ffffff",
             fillColor: getColor(key),
@@ -748,11 +778,27 @@ export function applySpiderfy(
             weight: 1.5,
             className: "spider-anchor",
           }).addTo(map);
+          anchor._clusterCoords = clusterCoords;
+          anchor.on("click", (evt) => {
+            if (evt && L?.DomEvent) {
+              L.DomEvent.stopPropagation(evt);
+            }
+            const targetCoords = anchor._clusterCoords || clusterCoords;
+            if (!map._isDisposed && window.L && targetCoords.length > 0) {
+              map.fitBounds(
+                L.latLngBounds(targetCoords.map((c) => [c.lat, c.lng])),
+                { padding: [60, 60], maxZoom: 18 }
+              );
+            }
+          });
+          spiderLines[key]._anchor = anchor;
           spiderLines[key]._anchor.bringToBack();
         }
       });
     }
   });
+
+  return { spiderfiedGroups };
 }
 
 export function renderJourneyMap(roundHistory, locationMode = true, options = {}) {
@@ -904,8 +950,9 @@ export function renderJourneyMap(roundHistory, locationMode = true, options = {}
     if (isZero) {
       mapInstance._needsFitWhenVisible = true;
     }
-    fitMapToBounds(mapInstance, points, { padding: [50, 50], maxZoom: 15 });
     mapInstance.once("moveend", triggerSpiderfy);
+    fitMapToBounds(mapInstance, points, { padding: [50, 50], maxZoom: 15 });
+    triggerSpiderfy();
   }
 
   requestAnimationFrame(() => {
@@ -982,17 +1029,38 @@ export function fitMapToBounds(map, pointsOrBounds, options = {}) {
   const padding = options.padding || [50, 50];
   const maxZoom = options.maxZoom !== undefined ? options.maxZoom : 15;
 
+  if (map._fitRafId != null) {
+    try {
+      cancelAnimationFrame(map._fitRafId);
+    } catch (_) {}
+    map._fitRafId = null;
+  }
+  if (map._fitTimerId != null) {
+    try {
+      clearTimeout(map._fitTimerId);
+    } catch (_) {}
+    map._fitTimerId = null;
+  }
+
   const doFit = () => {
-    if (!map || !map._container || !map._loaded) return;
+    if (!map || map._isDisposed || !map._container || !map._loaded || !map._mapPane || !document.body.contains(map._container)) {
+      return;
+    }
     try {
       map.invalidateSize();
-      map.fitBounds(bounds, { padding, maxZoom });
+      map.fitBounds(bounds, { padding, maxZoom, animate: false });
     } catch (_) {}
   };
 
   doFit();
-  requestAnimationFrame(() => doFit());
-  setTimeout(() => doFit(), 250);
+  map._fitRafId = requestAnimationFrame(() => {
+    map._fitRafId = null;
+    doFit();
+  });
+  map._fitTimerId = setTimeout(() => {
+    map._fitTimerId = null;
+    doFit();
+  }, 250);
 }
 
 export function toggleMapFullscreen(shell) {
