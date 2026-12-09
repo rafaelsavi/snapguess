@@ -3436,3 +3436,35 @@ def test_router_query_parameter_clearing_and_active_shortcuts() -> None:
         'onToggleMapLayer',
     ):
         assert dead_cb not in shortcuts_block
+
+
+def test_unshuffle_cluster_hint_cleanup_spiderfy_timing_and_sticky_timer_cascade() -> None:
+    """Verify cluster hint cleanup across rounds, moveend timing before fitMapToBounds, and timer cascade order."""
+    unshuffle_js = (JS_DIR / 'modules' / 'modes' / 'unshuffle.js').read_text(encoding='utf-8')
+    maps_js = (JS_DIR / 'modules' / 'maps.js').read_text(encoding='utf-8')
+    timer_css = (STATIC_DIR / 'css' / 'components' / 'timer.css').read_text(encoding='utf-8')
+
+    # 1. unshuffle.js cleans prior hints, hides at CLUSTER_ZOOM_MAX, and registers moveend before fitMapToBounds
+    assert 'mapShell.querySelectorAll(".shuffle-cluster-hint").forEach((node) => node.remove());' in unshuffle_js
+    assert 'map.getZoom() < CLUSTER_ZOOM_MAX' in unshuffle_js
+    shuffle_map_block = unshuffle_js.split('function renderShuffleMap(')[1].split('function renderBatchRevealMap(')[0]
+    assert shuffle_map_block.index('map.once("moveend", updateClusterSpiderfy)') < shuffle_map_block.index(
+        'fitMapToBounds(map, bounds'
+    )
+    reveal_map_block = unshuffle_js.split('function renderBatchRevealMap(')[1]
+    assert reveal_map_block.index('map.once("moveend", updateRevealSpiderfy)') < reveal_map_block.index(
+        'fitMapToBounds(map, bounds'
+    )
+
+    # 2. maps.js guards disposed maps on anchor clicks (maxZoom: 18) and registers moveend before fitMapToBounds
+    assert '!map._isDisposed && window.L && targetCoords.length > 0' in maps_js
+    assert '{ padding: [60, 60], maxZoom: 18 }' in maps_js
+    journey_block = maps_js.split('export function renderJourneyMap(')[1].split('export function fitMapToBounds(')[0]
+    assert journey_block.index('mapInstance.once("moveend", triggerSpiderfy)') < journey_block.index(
+        'fitMapToBounds(mapInstance, points'
+    )
+
+    # 3. timer.css places scroll-state(stuck: top) after dark-mode .timer-row so cascade applies in both themes
+    assert timer_css.index('[data-theme="dark"] .timer-row {') < timer_css.index(
+        '@container game-timer scroll-state(stuck: top)'
+    )

@@ -16,20 +16,6 @@
   margin-top: 0;
 }
 
-@container game-timer scroll-state(stuck: top) {
-  .timer-row {
-    background: rgba(251, 252, 255, 0.94);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
-  }
-
-  [data-theme="dark"] .timer-row {
-    background: rgba(19, 27, 46, 0.94);
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
-  }
-}
-
 .timer-row {
   margin-top: 0.35rem;
   padding: 0.5rem 0.65rem;
@@ -383,6 +369,20 @@
 [data-theme="dark"] .fullscreen-timer .fs-timer-track {
   background: #1e293b;
   border-color: #334155;
+}
+
+@container game-timer scroll-state(stuck: top) {
+  .timer-row {
+    background: rgba(251, 252, 255, 0.94);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
+  }
+
+  [data-theme="dark"] .timer-row {
+    background: rgba(19, 27, 46, 0.94);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  }
 }
 
 @media (max-width: 480px) {

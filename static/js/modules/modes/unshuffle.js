@@ -1251,6 +1251,7 @@ function updateShuffleMapMarkers(pins) {
 
 function renderShuffleMap(containerEl, pins, questionData) {
   if (!window.L) return;
+  const CLUSTER_ZOOM_MAX = 18;
   shuffleMarkers = {};
   spiderLines = {};
 
@@ -1294,10 +1295,10 @@ function renderShuffleMap(containerEl, pins, questionData) {
           return;
         }
       }
-      if (marker._spiderClusterCoords && marker._spiderClusterCoords.length > 1) {
+      if (!map._isDisposed && marker._spiderClusterCoords && marker._spiderClusterCoords.length > 1) {
         map.fitBounds(
           L.latLngBounds(marker._spiderClusterCoords.map((c) => [c.lat, c.lng])),
-          { padding: [60, 60], maxZoom: 16 }
+          { padding: [60, 60], maxZoom: CLUSTER_ZOOM_MAX }
         );
       }
     });
@@ -1306,6 +1307,7 @@ function renderShuffleMap(containerEl, pins, questionData) {
   let clusterHintBtn = null;
   let activeClusterGroups = [];
   if (mapShell) {
+    mapShell.querySelectorAll(".shuffle-cluster-hint").forEach((node) => node.remove());
     clusterHintBtn = document.createElement("button");
     clusterHintBtn.type = "button";
     clusterHintBtn.id = "shuffle-cluster-hint";
@@ -1334,7 +1336,7 @@ function renderShuffleMap(containerEl, pins, questionData) {
       if (targetGroup && targetGroup.length > 0 && !map._isDisposed) {
         map.fitBounds(
           L.latLngBounds(targetGroup.map((c) => [c.lat, c.lng])),
-          { padding: [60, 60], maxZoom: 16 }
+          { padding: [60, 60], maxZoom: CLUSTER_ZOOM_MAX }
         );
       }
     });
@@ -1345,15 +1347,17 @@ function renderShuffleMap(containerEl, pins, questionData) {
     const result = applySpiderfy(map, truePinCoords, shuffleMarkers, spiderLines, getPinColor);
     activeClusterGroups = result?.spiderfiedGroups || [];
     if (clusterHintBtn) {
-      clusterHintBtn.classList.toggle("hidden", activeClusterGroups.length === 0);
+      const canZoomCloser = typeof map.getZoom === "function" ? map.getZoom() < CLUSTER_ZOOM_MAX : true;
+      clusterHintBtn.classList.toggle("hidden", activeClusterGroups.length === 0 || !canZoomCloser);
     }
   };
 
-  // Register zoom-aware spiderfy: runs once after initial fit and on every zoom change.
+  // Register zoom-aware spiderfy before initial fit so synchronous fits trigger reliably.
   map.on("zoomend", updateClusterSpiderfy);
   if (pins.length > 0 && bounds.isValid()) {
-    fitMapToBounds(map, bounds, { padding: [50, 50], maxZoom: 15 });
     map.once("moveend", updateClusterSpiderfy);
+    fitMapToBounds(map, bounds, { padding: [50, 50], maxZoom: 15 });
+    updateClusterSpiderfy();
   }
 }
 
@@ -1435,15 +1439,15 @@ function renderBatchRevealMap(containerEl, batchItems) {
   });
   _revealMarkerByKey = revealMarkerByKey;
 
-  // Register zoom-aware spiderfy.
-  map.on("zoomend", () =>
-    applySpiderfy(map, revealTrueCoords, revealMarkerByKey, revealSpiderLines, getPinColor)
-  );
+  // Register zoom-aware spiderfy before initial fit so synchronous fits trigger reliably.
+  const updateRevealSpiderfy = () => {
+    applySpiderfy(map, revealTrueCoords, revealMarkerByKey, revealSpiderLines, getPinColor);
+  };
+  map.on("zoomend", updateRevealSpiderfy);
   if (validItems.length > 0 && bounds.isValid()) {
+    map.once("moveend", updateRevealSpiderfy);
     fitMapToBounds(map, bounds, { padding: [50, 50], maxZoom: 15 });
-    map.once("moveend", () =>
-      applySpiderfy(map, revealTrueCoords, revealMarkerByKey, revealSpiderLines, getPinColor)
-    );
+    updateRevealSpiderfy();
   }
 }
 

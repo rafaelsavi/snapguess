@@ -212,3 +212,77 @@ async def test_unshuffle_cluster_zoom_hint_and_oldest_newest(page: Page) -> None
     # Tap the hint to zoom into the Paris cluster; pins separate and hint disappears
     await hint_btn.click()
     await expect(hint_btn).to_be_hidden()
+
+
+async def test_unshuffle_cluster_hint_resets_across_rounds_and_hides_at_max_zoom(page: Page) -> None:
+    """Verify cluster hint hides at max zoom for identical coordinates and never duplicates/leaks on Round 2."""
+    await page.set_viewport_size({'width': 360, 'height': 800})
+    await page.goto('/')
+    await page.wait_for_selector('#setup-card')
+
+    await page.locator('#mode-unshuffle-btn').click()
+    await page.locator('#round-count button[data-value="5"]').click()
+
+    call_count = {'n': 0}
+
+    async def handle_two_round_questions(route) -> None:
+        call_count['n'] += 1
+        response = await route.fetch()
+        data = await response.json()
+        if data.get('batch_pins') and len(data['batch_pins']) >= 3:
+            if call_count['n'] == 1:
+                # Round 1: two identical coordinates in Paris + one distant pin in Brazil
+                data['batch_pins'][0]['latitude'] = 48.8566
+                data['batch_pins'][0]['longitude'] = 2.3522
+                data['batch_pins'][1]['latitude'] = 48.8566
+                data['batch_pins'][1]['longitude'] = 2.3522
+                data['batch_pins'][2]['latitude'] = -27.5969
+                data['batch_pins'][2]['longitude'] = -48.5495
+            else:
+                # Round 2: three well-separated coordinates (no cluster)
+                data['batch_pins'][0]['latitude'] = 48.8566
+                data['batch_pins'][0]['longitude'] = 2.3522
+                data['batch_pins'][1]['latitude'] = 35.6762
+                data['batch_pins'][1]['longitude'] = 139.6503
+                data['batch_pins'][2]['latitude'] = -22.9068
+                data['batch_pins'][2]['longitude'] = -43.1729
+        await route.fulfill(
+            status=response.status,
+            headers=response.headers,
+            body=json.dumps(data),
+        )
+
+    await page.route('**/api/question', handle_two_round_questions)
+
+    await page.locator('#prepare-game-btn').click()
+    await page.locator('#start-match-btn').click()
+
+    if await page.locator('#pass-overlay').is_visible():
+        await page.locator('#ready-btn').click()
+        await expect(page.locator('#pass-overlay')).to_be_hidden()
+
+    await expect(page.locator('#unshuffle-ui')).to_be_visible()
+    hint_btns = page.locator('#shuffle-map-shell .shuffle-cluster-hint')
+    await expect(hint_btns).to_have_count(1)
+    await expect(hint_btns.first).to_be_visible()
+
+    # Tapping hint zooms into identical-coordinate cluster up to maxZoom 18 and hides hint
+    await hint_btns.first.click()
+    await expect(hint_btns.first).to_be_hidden()
+
+    # Assign pins and submit Round 1
+    cards = page.locator('#shuffle-cards-list .shuffle-card-row')
+    await cards.nth(0).locator('.shuffle-pin-chip[data-pin="A"]').click()
+    await cards.nth(1).locator('.shuffle-pin-chip[data-pin="B"]').click()
+    await cards.nth(2).locator('.shuffle-pin-chip[data-pin="C"]').click()
+    await page.locator('#submit-answer').click()
+
+    await expect(page.locator('#unshuffle-reveal-ui')).to_be_visible()
+    await page.locator('#next-round').click()
+
+    # Round 2 has widely separated pins: hint must not duplicate and must stay hidden
+    await expect(page.locator('#round-meta .round-meta-number')).to_contain_text('Round 2 of 5')
+    await expect(page.locator('#unshuffle-ui')).to_be_visible()
+    await page.wait_for_timeout(150)
+    await expect(hint_btns).to_have_count(1)
+    await expect(hint_btns.first).to_be_hidden()

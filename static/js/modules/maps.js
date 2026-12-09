@@ -784,10 +784,10 @@ export function applySpiderfy(
               L.DomEvent.stopPropagation(evt);
             }
             const targetCoords = anchor._clusterCoords || clusterCoords;
-            if (window.L && targetCoords.length > 0) {
+            if (!map._isDisposed && window.L && targetCoords.length > 0) {
               map.fitBounds(
                 L.latLngBounds(targetCoords.map((c) => [c.lat, c.lng])),
-                { padding: [60, 60], maxZoom: 16 }
+                { padding: [60, 60], maxZoom: 18 }
               );
             }
           });
@@ -950,8 +950,9 @@ export function renderJourneyMap(roundHistory, locationMode = true, options = {}
     if (isZero) {
       mapInstance._needsFitWhenVisible = true;
     }
-    fitMapToBounds(mapInstance, points, { padding: [50, 50], maxZoom: 15 });
     mapInstance.once("moveend", triggerSpiderfy);
+    fitMapToBounds(mapInstance, points, { padding: [50, 50], maxZoom: 15 });
+    triggerSpiderfy();
   }
 
   requestAnimationFrame(() => {
