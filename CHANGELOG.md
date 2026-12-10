@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.6.2] - 2026-12-10
+
+### Fixed
+
+- **Libraries Missing After a Photo Server Outage**: If your photo server was offline or still starting when SnapGuess launched, the **Libraries** list stayed empty ("No libraries found") until SnapGuess was restarted. Libraries now reappear automatically within a minute once the server is reachable again, or immediately when you press **Sync library**.
+- **Misleading "Sync Complete · 0 photos indexed"**: Syncing while no library is reachable now shows an error explaining which libraries are unavailable and why, instead of reporting a successful sync that indexed nothing.
+
 ## [4.6.1] - 2026-12-09
 
 ### Changed

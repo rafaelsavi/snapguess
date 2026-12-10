@@ -84,7 +84,7 @@ Response:
 
 ### GET /api/libraries
 
-Returns all configured libraries and unavailable libraries that failed startup validation.
+Returns reachable libraries and unavailable libraries that failed validation.
 
 Response:
 
@@ -95,10 +95,13 @@ Response:
 }
 ```
 
-Libraries that fail validation at startup (e.g. invalid API key for Immich
-or missing/unreadable directory for local folders) are reported in
-`unavailable` and omitted from `libraries`. A validation failure no longer
-prevents the application from starting.
+Libraries that fail validation (e.g. invalid API key for Immich, the photo
+server being offline or still booting, or a missing/unreadable directory for
+local folders) are reported in `unavailable` and omitted from `libraries`. A
+validation failure never prevents the application from starting: unavailable
+libraries are re-validated in the background every minute, on this endpoint
+(throttled to once every 30 seconds), and on every `POST /api/sync`, so they
+reappear automatically once reachable.
 
 ### GET /api/albums?libraries={name}
 
@@ -168,7 +171,7 @@ Response:
 
 ### POST /api/sync?force_full=false&bypass_cooldown=false
 
-Triggers an asynchronous background metadata sync across all configured libraries from Immich into `data/metadata.db` and invalidates cached filter options.
+Triggers an asynchronous background metadata sync across all reachable libraries from Immich into `data/metadata.db` and invalidates cached filter options. Unavailable libraries are re-validated first, so a library whose server came back online is included immediately.
 
 - `force_full=false` (default): Executes an incremental **Delta Sync** querying assets modified after `last_immich_updated_at`.
 - `force_full=true`: Forces a **Full Sync** scanning all assets and pruning deleted media (bypasses cooldown timer).
@@ -177,6 +180,8 @@ Triggers an asynchronous background metadata sync across all configured librarie
 Returns the updated `sync_state` (200 OK) immediately while the background task runs.
 
 Returns **429 Too Many Requests** with `Retry-After` header if called during cooldown or while another synchronization is currently in progress.
+
+Returns **503 Service Unavailable** when no library is reachable; `detail` lists each unavailable library with its validation error.
 
 ---
 
