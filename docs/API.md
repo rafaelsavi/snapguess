@@ -145,7 +145,7 @@ Response:
 
 ### GET /api/sync/status
 
-Returns current background synchronization telemetry and status across all configured libraries. See [`docs/SYNC.md`](SYNC.md) for full architecture.
+Returns current background synchronization telemetry and status across reachable libraries. When all configured libraries are unavailable, preserves indexed database telemetry (`total_assets`, `last_sync_at`) and reports `sync_status: "error"` with `libraries: []` and validation errors in `sync_error`. See [`docs/SYNC.md`](SYNC.md) for full architecture.
 
 Response:
 
