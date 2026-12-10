@@ -80,7 +80,8 @@ export function renderSyncStatus(status) {
   if (!status) return;
   _lastSyncStatus = status;
   const isSyncing = status.sync_status === "syncing" || Boolean(status.is_syncing);
-  const neverSynced = !status.last_sync_at && (status.synced_assets || 0) === 0 && !isSyncing;
+  const hasError = !isSyncing && status.sync_status === "error";
+  const neverSynced = !isSyncing && !hasError && !status.last_sync_at && (status.synced_assets || 0) === 0;
   const cooldownSec = status.cooldown_remaining_seconds || 0;
 
   if (isSyncing) {
@@ -94,6 +95,7 @@ export function renderSyncStatus(status) {
   if (el.syncLibraryBtn) {
     el.syncLibraryBtn.classList.toggle("syncing", isSyncing);
     el.syncLibraryBtn.classList.toggle("needs-sync", neverSynced);
+    el.syncLibraryBtn.classList.toggle("sync-error", hasError);
     el.syncLibraryBtn.classList.toggle("cooldown", isOnCooldown);
     el.syncLibraryBtn.disabled = isSyncing || isOnCooldown;
 
@@ -101,6 +103,9 @@ export function renderSyncStatus(status) {
       el.syncLibraryBtn.title = t("setup.syncing_label");
     } else if (isOnCooldown && _cooldownRemaining > 0) {
       el.syncLibraryBtn.title = t("setup.sync_cooldown_active", _cooldownRemaining);
+    } else if (hasError) {
+      const baseTitle = t("setup.sync_error_title");
+      el.syncLibraryBtn.title = status.sync_error ? `${baseTitle}\n${status.sync_error}` : baseTitle;
     } else if (neverSynced) {
       el.syncLibraryBtn.title = t("setup.sync_title_never_synced");
     } else if (status.last_sync_at) {
@@ -253,10 +258,25 @@ export async function triggerLibrarySync(onSyncComplete = null) {
     startSyncPolling(onSyncComplete);
   } catch (err) {
     console.error("Failed to trigger sync:", err);
-    if (err && err.message) {
-      showShareToast(err.message);
-    }
     await checkSyncStatus(onSyncComplete);
+    if (err && err.status === 503) {
+      if (onSyncComplete) {
+        try {
+          await onSyncComplete();
+        } catch (_) {}
+      }
+      const detailMatch = typeof err.message === "string"
+        ? err.message.match(/^No photo library is reachable[^(]*\((.+)\)\.?$/)
+        : null;
+      showSyncCompletedPopup({
+        sync_status: "error",
+        sync_mode: null,
+        sync_error: t("setup.sync_no_reachable_libraries"),
+        sync_error_detail: detailMatch ? detailMatch[1] : (err.message || null),
+      });
+    } else if (err && err.message) {
+      showShareToast(err.message, { isError: true });
+    }
   }
 }
 
@@ -291,7 +311,9 @@ export function showSyncCompletedPopup(status) {
 
   const isError = Boolean(status.sync_error);
   const summary = status.last_sync_summary;
-  const modeKey = (summary?.sync_mode || status.sync_mode || "full").toLowerCase();
+  const rawMode = summary?.sync_mode !== undefined ? summary.sync_mode : status.sync_mode;
+  const hasModeBadge = rawMode !== null && rawMode !== "";
+  const modeKey = String(rawMode || "full").toLowerCase();
   const isDelta = modeKey === "delta";
   const modeLabel = isDelta ? t("setup.sync_mode_delta") : t("setup.sync_mode_full");
 
@@ -372,17 +394,22 @@ export function showSyncCompletedPopup(status) {
   popup.setAttribute("role", "status");
   popup.setAttribute("aria-live", "polite");
 
+  const errorDetailHtml = isError && status.sync_error_detail
+    ? `<div class="sync-popup-detail">${escapeHtml(status.sync_error_detail)}</div>`
+    : "";
+
   popup.innerHTML = `
     <div class="sync-popup-header">
       <div class="sync-popup-title-wrap">
         <span class="sync-popup-icon" aria-hidden="true">${iconSvg}</span>
         <span class="sync-popup-title">${escapeHtml(title)}</span>
-        <span class="sync-popup-mode-badge">${escapeHtml(modeLabel)}</span>
+        ${hasModeBadge ? `<span class="sync-popup-mode-badge">${escapeHtml(modeLabel)}</span>` : ""}
       </div>
       <button type="button" class="sync-popup-close-btn" id="sync-popup-close-btn" aria-label="Close">×</button>
     </div>
     <div class="sync-popup-body">
       <div class="sync-popup-message">${message}</div>
+      ${errorDetailHtml}
       ${chips.length > 0 ? `<div class="sync-popup-stats">${chips.join("")}</div>` : ""}
     </div>
     <div class="sync-popup-progress" aria-hidden="true"></div>

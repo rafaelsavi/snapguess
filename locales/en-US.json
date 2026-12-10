@@ -60,6 +60,8 @@
   "setup.sync_cooldown_toast": "Sync was triggered recently. Please wait {0}s.",
   "setup.sync_completed_title": "Sync Complete",
   "setup.sync_failed_title": "Sync Failed",
+  "setup.sync_error_title": "Photo server unreachable — click to retry sync",
+  "setup.sync_no_reachable_libraries": "No photo library is reachable right now. Check your photo server connection and try again.",
   "setup.sync_mode_delta": "Quick Update",
   "setup.sync_mode_full": "Full Sync",
   "setup.sync_summary_updated": "{0} photos updated ({1} total)",

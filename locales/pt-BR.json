@@ -60,6 +60,8 @@
   "setup.sync_cooldown_toast": "Sincronização acionada recentemente. Aguarde {0}s.",
   "setup.sync_completed_title": "Sincronização concluída",
   "setup.sync_failed_title": "Falha na sincronização",
+  "setup.sync_error_title": "Servidor de fotos inacessível — clique para tentar novamente",
+  "setup.sync_no_reachable_libraries": "Nenhuma biblioteca de fotos está acessível no momento. Verifique a conexão com o servidor de fotos e tente novamente.",
   "setup.sync_mode_delta": "Atualização rápida",
   "setup.sync_mode_full": "Sincronização completa",
   "setup.sync_summary_updated": "{0} fotos atualizadas ({1} no total)",

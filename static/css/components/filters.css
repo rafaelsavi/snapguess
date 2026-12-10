@@ -407,6 +407,18 @@
   background: rgba(15, 124, 127, 0.15);
 }
 
+.sync-library-btn.sync-error {
+  color: var(--accent-2, #f25f5c);
+  border-color: rgba(242, 95, 92, 0.55);
+  background: rgba(242, 95, 92, 0.08);
+}
+
+.sync-library-btn.sync-error:hover:not(:disabled) {
+  color: var(--accent-2, #f25f5c);
+  border-color: var(--accent-2, #f25f5c);
+  background: rgba(242, 95, 92, 0.14);
+}
+
 /* ----------------------------------------------------------------- Sync Completion Animated Popup */
 .sync-popup {
   position: absolute;
@@ -548,6 +560,16 @@
   font-weight: 600;
   color: var(--ink, #1f2a44);
   line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.sync-popup-detail {
+  font-size: 0.74rem;
+  color: #64748b;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  max-height: 120px;
+  overflow-y: auto;
 }
 
 .sync-popup-stats {
@@ -802,6 +824,10 @@
   color: #cbd5e1;
 }
 
+[data-theme="dark"] .sync-popup-detail {
+  color: #94a3b8;
+}
+
 [data-theme="dark"] .sync-popup-stat-chip {
   background: rgba(255, 255, 255, 0.08);
   border-color: rgba(255, 255, 255, 0.12);
@@ -836,6 +862,10 @@
 
   :root:not([data-theme="light"]) .sync-popup-message {
     color: #cbd5e1;
+  }
+
+  :root:not([data-theme="light"]) .sync-popup-detail {
+    color: #94a3b8;
   }
 
   :root:not([data-theme="light"]) .sync-popup-stat-chip {

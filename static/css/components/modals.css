@@ -173,11 +173,12 @@
   bottom: calc(2rem + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%) translateY(20px) scale(0.96);
+  max-width: min(92vw, 480px);
   background: rgba(15, 23, 42, 0.94);
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.15);
   padding: 0.7rem 1.4rem;
-  border-radius: 999px;
+  border-radius: 18px;
   box-shadow: 0 10px 30px -4px rgba(0, 0, 0, 0.35), 0 4px 10px -2px rgba(0, 0, 0, 0.2);
   font-size: 0.9rem;
   font-weight: 600;
@@ -187,10 +188,14 @@
   z-index: 999999;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.55rem;
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  white-space: nowrap;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .share-toast.show {
@@ -1295,4 +1300,4 @@ button.copied {
   background: #450a0a;
   border-color: #991b1b;
   color: #fca5a5;
-}
+}

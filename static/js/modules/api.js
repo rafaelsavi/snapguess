@@ -40,8 +40,9 @@ export async function api(path, options = {}) {
   if (!response.ok) {
     const text = await response.text();
     let message = text;
+    let data = null;
     try {
-      const data = JSON.parse(text);
+      data = JSON.parse(text);
       if (data && data.detail) {
         if (typeof data.detail === "string") {
           message = data.detail;
@@ -66,6 +67,7 @@ export async function api(path, options = {}) {
     }
     const err = new Error(message || `Request failed with ${response.status}`);
     err.status = response.status;
+    err.data = data;
     throw err;
   }
 

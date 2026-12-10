@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from playwright.async_api import Page, expect
 
 
@@ -169,3 +171,104 @@ async def test_sync_popup_visual_screenshot_and_escape_dismiss(page: Page, tmp_p
     # Dismiss via Escape
     await page.keyboard.press('Escape')
     await expect(popup).not_to_be_visible(timeout=2000)
+
+
+async def test_sync_503_error_popup_and_library_recovery_reload(page: Page) -> None:
+    """Verify 503 outage renders the localized error popup cleanly without viewport overflow,
+    and retrying once the server recovers reloads the Libraries dropdown automatically.
+    """
+    server_online = False
+    sync_calls = 0
+
+    async def handle_libraries(route):
+        libs = ['Family'] if server_online else []
+        unavailable = {} if server_online else {'Family': 'Network error connecting to Immich'}
+        await route.fulfill(status=200, json={'libraries': libs, 'unavailable': unavailable})
+
+    async def handle_sync_status(route):
+        if not server_online:
+            await route.fulfill(
+                status=200,
+                json={
+                    'libraries': [],
+                    'is_syncing': False,
+                    'sync_status': 'error',
+                    'sync_error': 'Family: Network error connecting to Immich',
+                    'total_assets': 120,
+                    'synced_assets': 120,
+                    'last_sync_at': '2026-12-01T10:00:00Z',
+                },
+            )
+            return
+        await route.fulfill(
+            status=200,
+            json={
+                'libraries': ['Family'],
+                'is_syncing': False,
+                'sync_status': 'idle',
+                'sync_mode': 'delta',
+                'total_assets': 125,
+                'synced_assets': 125,
+                'last_sync_at': '2026-12-10T10:00:00Z',
+                'last_sync_summary': {
+                    'sync_mode': 'delta',
+                    'assets_synced': 5,
+                    'total_assets': 125,
+                    'duration_seconds': 0.5,
+                    'albums_synced': 1,
+                    'tags_synced': 0,
+                    'pruned_assets': 0,
+                },
+            },
+        )
+
+    async def handle_sync(route):
+        nonlocal sync_calls
+        sync_calls += 1
+        if not server_online:
+            await route.fulfill(
+                status=503,
+                json={
+                    'detail': (
+                        'No photo library is reachable, so nothing can be synced '
+                        '(Family: Network error connecting to Immich: All connection attempts failed).'
+                    )
+                },
+            )
+            return
+        await route.fulfill(
+            status=200,
+            json={'libraries': ['Family'], 'sync_status': 'syncing', 'is_syncing': True, 'sync_mode': 'delta'},
+        )
+
+    await page.set_viewport_size({'width': 360, 'height': 800})
+    await page.route('**/api/libraries', handle_libraries)
+    await page.route('**/api/sync/status', handle_sync_status)
+    await page.route('**/api/sync', handle_sync)
+
+    await page.goto('/')
+    sync_btn = page.locator('#sync-library-btn')
+    await expect(sync_btn).to_be_visible()
+    await expect(sync_btn).to_have_class(re.compile(r'\bsync-error\b'))
+
+    # Click sync while server is offline -> 503 shows wrapped error popup without horizontal overflow
+    await sync_btn.click()
+    popup = page.locator('#sync-popup.is-error')
+    await expect(popup).to_be_visible(timeout=5000)
+    await expect(popup.locator('.sync-popup-title')).to_contain_text('Sync Failed')
+    await expect(popup.locator('.sync-popup-mode-badge')).to_have_count(0)
+    await expect(popup.locator('.sync-popup-message')).to_contain_text('No photo library is reachable right now')
+    await expect(popup.locator('.sync-popup-detail')).to_contain_text('Family: Network error')
+
+    # Verify zero horizontal overflow on 360px mobile viewport
+    overflow = await page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+    assert overflow == 0
+
+    # Server recovers and user clicks sync again -> library reloads into Libraries dropdown
+    server_online = True
+    await sync_btn.click()
+    await expect(page.locator('#sync-popup:not(.is-error)')).to_be_visible(timeout=5000)
+    assert sync_calls == 2
+    await page.locator('#filters-toggle-btn').click()
+    await page.locator('#library-multi-select .multi-select-trigger').click()
+    await expect(page.locator('#library-multi-select .multi-select-dropdown')).to_contain_text('Family')
