@@ -166,7 +166,9 @@ class SyncEngine:
         # Determine overall sync status
         has_error = any(s.get('sync_status') == SyncStatus.error.value for s in states)
         never_synced = (
-            all(not s.get('last_sync_at') and (s.get('synced_assets') or 0) == 0 for s in states) and not is_syncing
+            bool(states)
+            and all(not s.get('last_sync_at') and (s.get('synced_assets') or 0) == 0 for s in states)
+            and not is_syncing
         )
 
         if is_syncing:
@@ -260,10 +262,21 @@ class SyncEngine:
     ) -> list[asyncio.Task[None]]:
         """Trigger background synchronization for all configured and available libraries."""
         libs = available_libraries if available_libraries is not None else self._provider.list_libraries()
-        tasks = []
+        tasks: list[asyncio.Task[None]] = []
+        last_cooldown_exc: SyncCooldownError | None = None
         for lib in libs:
-            t = self.trigger_sync(lib, force_full=force_full, bypass_cooldown=bypass_cooldown)
-            tasks.append(t)
+            try:
+                t = self.trigger_sync(lib, force_full=force_full, bypass_cooldown=bypass_cooldown)
+                tasks.append(t)
+            except SyncCooldownError as exc:
+                last_cooldown_exc = exc
+                logger.info(
+                    'Skipping cooldown-blocked library %s during bulk sync (%.1fs remaining)',
+                    lib,
+                    exc.remaining_seconds,
+                )
+        if not tasks and last_cooldown_exc is not None:
+            raise last_cooldown_exc
         return tasks
 
     @staticmethod

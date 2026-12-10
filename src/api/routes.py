@@ -34,6 +34,7 @@ from src.models import (
     RoundResultRequest,
     RoundResultResponse,
     SyncStateResponse,
+    SyncStatus,
     UiConfigResponse,
 )
 from src.providers import BasePhotoProvider, LibraryAvailability, ProviderError
@@ -43,7 +44,7 @@ from src.storage.challenge import ChallengeStore
 from src.storage.leaderboard import LeaderboardStore
 from src.storage.metadata import MetadataStore
 from src.storage.session import SessionStore
-from src.storage.sync import SyncEngine
+from src.storage.sync import SyncCooldownError, SyncEngine
 from src.version import APP_VERSION
 
 # 5-minute TTL for filter metadata cache. Change this constant to tune cache lifetime.
@@ -208,6 +209,22 @@ async def sync_status(
     availability: LibraryAvailability = Depends(get_library_availability),
 ) -> dict[str, Any]:
     available = availability.available
+    if available is not None and len(available) == 0 and availability.unavailable:
+        # Preserve DB telemetry (total_assets, last_sync_at) from configured libraries instead of
+        # masking a full photo-server outage as never_synced with 0 photos.
+        status_dict = await asyncio.to_thread(sync_engine.get_sync_status, None)
+        status_dict['libraries'] = []
+        if not status_dict.get('is_syncing'):
+            status_dict['sync_status'] = SyncStatus.error.value
+        unavailable_detail = availability.describe_unavailable()
+        existing_error = status_dict.get('sync_error')
+        if existing_error and unavailable_detail and unavailable_detail not in existing_error:
+            status_dict['sync_error'] = f'{existing_error}; {unavailable_detail}'
+        elif not existing_error:
+            status_dict['sync_error'] = unavailable_detail
+        status_dict['cooldown_remaining_seconds'] = 0.0
+        status_dict['is_on_cooldown'] = False
+        return status_dict
     return await asyncio.to_thread(sync_engine.get_sync_status, available)
 
 
@@ -245,11 +262,19 @@ async def trigger_sync(
             )
 
     invalidate_filters_cache()
-    sync_engine.trigger_sync_all(
-        force_full=force_full,
-        bypass_cooldown=bypass_cooldown,
-        available_libraries=available,
-    )
+    try:
+        sync_engine.trigger_sync_all(
+            force_full=force_full,
+            bypass_cooldown=bypass_cooldown,
+            available_libraries=available,
+        )
+    except SyncCooldownError as exc:
+        wait_secs = max(1, int(math.ceil(exc.remaining_seconds)))
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f'Sync was triggered recently. Please wait {wait_secs}s before syncing again.',
+            headers={'Retry-After': str(wait_secs)},
+        ) from exc
     return await asyncio.to_thread(sync_engine.get_sync_status, available)
 
 
