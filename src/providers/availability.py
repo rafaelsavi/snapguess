@@ -77,12 +77,18 @@ class LibraryAvailability:
             unavailable: dict[str, str] = {}
             recovered: list[str] = []
 
-            for library_name in candidates:
+            async def _check_library(library_name: str) -> tuple[str, str | None]:
                 try:
                     await self._provider.validate_access(library_name)
                 except ProviderError as exc:
-                    unavailable[library_name] = str(exc)
-                    logger.warning('⚠️ Library %r is unavailable and was hidden from setup: %s', library_name, exc)
+                    return library_name, str(exc)
+                return library_name, None
+
+            results = await asyncio.gather(*(_check_library(name) for name in candidates))
+            for library_name, error in results:
+                if error is not None:
+                    unavailable[library_name] = error
+                    logger.warning('⚠️ Library %r is unavailable and was hidden from setup: %s', library_name, error)
                     continue
                 available.append(library_name)
                 recovered.append(library_name)

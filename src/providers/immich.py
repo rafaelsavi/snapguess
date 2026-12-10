@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from datetime import date, datetime
 from typing import Any
@@ -41,6 +42,7 @@ class ImmichPhotoProvider(BasePhotoProvider):
         self._client = client
         self._user_id_by_key: dict[str, str] = {}
         self._server_version: tuple[int, int, int] | None = None
+        self._version_probe_task: asyncio.Task[tuple[int, int, int] | None] | None = None
 
     @property
     def provider_id(self) -> str:
@@ -62,14 +64,7 @@ class ImmichPhotoProvider(BasePhotoProvider):
         """Return sorted list of configured library names."""
         return sorted(self._library_keys.keys())
 
-    async def get_server_version(self) -> tuple[int, int, int] | None:
-        """Retrieve Immich server semver tuple (major, minor, patch) via /server/version.
-
-        Only successful probes are cached so a transiently unreachable server is re-probed later.
-        """
-        if self._server_version is not None:
-            return self._server_version
-
+    async def _probe_server_version(self) -> tuple[int, int, int] | None:
         first_key = next(iter(self._library_keys.values()), '')
         try:
             data = await self._request_json('GET', '/server/version', first_key)
@@ -84,6 +79,27 @@ class ImmichPhotoProvider(BasePhotoProvider):
             logger.warning('Failed to fetch Immich server version via /server/version: %s', exc)
 
         return None
+
+    async def get_server_version(self) -> tuple[int, int, int] | None:
+        """Retrieve Immich server semver tuple (major, minor, patch) via /server/version.
+
+        Only successful probes are cached so a transiently unreachable server is re-probed later.
+        Concurrent callers share a single in-flight probe so failures don't pile up.
+        """
+        if self._server_version is not None:
+            return self._server_version
+
+        if self._version_probe_task is None or self._version_probe_task.done():
+            task = asyncio.create_task(self._probe_server_version())
+            self._version_probe_task = task
+
+            def _clear(done_task: asyncio.Task[tuple[int, int, int] | None]) -> None:
+                if self._version_probe_task is done_task:
+                    self._version_probe_task = None
+
+            task.add_done_callback(_clear)
+
+        return await asyncio.shield(self._version_probe_task)
 
     async def supports_search_v2(self) -> bool:
         """Return True if Immich server version is >= 3.2.0 (supports structured Search API v2)."""

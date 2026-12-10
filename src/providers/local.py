@@ -422,14 +422,16 @@ class LocalFolderPhotoProvider(BasePhotoProvider):
         if library_name not in self._libraries:
             raise ProviderError(f'Unknown library: {library_name}')
         path = self._libraries[library_name]
-        if not path.exists():
-            raise ProviderError(f"Directory for library '{library_name}' does not exist: {path}")
-        if not path.is_dir():
-            raise ProviderError(f"Path for library '{library_name}' is not a directory: {path}")
 
         def _check_readable() -> None:
             try:
+                if not path.exists():
+                    raise ProviderError(f"Directory for library '{library_name}' does not exist: {path}")
+                if not path.is_dir():
+                    raise ProviderError(f"Path for library '{library_name}' is not a directory: {path}")
                 next(os.scandir(path), None)
+            except ProviderError:
+                raise
             except Exception as exc:
                 raise ProviderError(f"Cannot read directory for library '{library_name}': {exc}") from exc
 

@@ -123,12 +123,17 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
             # reappear without restarting SnapGuess.
             while True:
                 await asyncio.sleep(60)
-                current = ensure_library_availability(app.state)
-                recovered = await current.refresh()
-                if recovered and settings.auto_sync_on_startup:
-                    for lib_name in recovered:
-                        logger.info('Scheduling metadata sync for recovered library: %s', lib_name)
-                        sync_engine.trigger_sync(lib_name, bypass_cooldown=True)
+                try:
+                    current = ensure_library_availability(app.state)
+                    recovered = await current.refresh()
+                    if recovered and settings.auto_sync_on_startup:
+                        for lib_name in recovered:
+                            logger.info('Scheduling metadata sync for recovered library: %s', lib_name)
+                            sync_engine.trigger_sync(lib_name, bypass_cooldown=True)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    logger.warning('Library recovery check failed unexpectedly: %s', exc, exc_info=True)
 
         periodic_tasks.append(asyncio.create_task(_library_recovery_loop()))
 
