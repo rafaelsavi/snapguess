@@ -41,7 +41,6 @@ class ImmichPhotoProvider(BasePhotoProvider):
         self._client = client
         self._user_id_by_key: dict[str, str] = {}
         self._server_version: tuple[int, int, int] | None = None
-        self._server_version_probed: bool = False
 
     @property
     def provider_id(self) -> str:
@@ -64,11 +63,13 @@ class ImmichPhotoProvider(BasePhotoProvider):
         return sorted(self._library_keys.keys())
 
     async def get_server_version(self) -> tuple[int, int, int] | None:
-        """Retrieve Immich server semver tuple (major, minor, patch) via /server/version."""
-        if self._server_version_probed:
+        """Retrieve Immich server semver tuple (major, minor, patch) via /server/version.
+
+        Only successful probes are cached so a transiently unreachable server is re-probed later.
+        """
+        if self._server_version is not None:
             return self._server_version
 
-        self._server_version_probed = True
         first_key = next(iter(self._library_keys.values()), '')
         try:
             data = await self._request_json('GET', '/server/version', first_key)

@@ -814,6 +814,23 @@ async def test_get_server_version_failure_returns_none() -> None:
 
 
 @pytest.mark.asyncio
+async def test_get_server_version_retries_after_failure() -> None:
+    server_up = False
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if not server_up:
+            return httpx.Response(502, text='Bad Gateway')
+        return httpx.Response(200, json={'major': 3, 'minor': 4, 'patch': 2})
+
+    client = build_client(handler)
+    assert await client.get_server_version() is None
+
+    # A failed probe must not be cached: once the server is back the version is detected
+    server_up = True
+    assert await client.get_server_version() == (3, 4, 2)
+
+
+@pytest.mark.asyncio
 async def test_supports_search_v2_thresholds() -> None:
     versions = [
         ({'major': 3, 'minor': 2, 'patch': 0}, True),
