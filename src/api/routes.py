@@ -36,7 +36,8 @@ from src.models import (
     SyncStateResponse,
     UiConfigResponse,
 )
-from src.providers import BasePhotoProvider, ProviderError
+from src.providers import BasePhotoProvider, LibraryAvailability, ProviderError
+from src.providers.availability import ensure_library_availability
 from src.scoring import SCORE_MAX_POINTS
 from src.storage.challenge import ChallengeStore
 from src.storage.leaderboard import LeaderboardStore
@@ -100,6 +101,10 @@ def get_sync_engine(request: Request) -> SyncEngine:
     return request.app.state.sync_engine
 
 
+def get_library_availability(request: Request) -> LibraryAvailability:
+    return ensure_library_availability(request.app.state)
+
+
 def get_game_service(request: Request) -> GameService:
     """FastAPI dependency yielding a configured GameService instance."""
     return GameService(
@@ -160,13 +165,12 @@ async def ui_config(request: Request) -> dict[str, object]:
 
 
 @router.get('/libraries', dependencies=[Depends(require_role(Role.CREATOR))])
-async def libraries(request: Request, provider: BasePhotoProvider = Depends(get_photo_provider)) -> dict[str, object]:
-    names = provider.list_libraries()
-    available = request.app.state.available_libraries
-    unavailable = request.app.state.unavailable_libraries
+async def libraries(availability: LibraryAvailability = Depends(get_library_availability)) -> dict[str, object]:
+    # Throttled re-check so libraries that were unreachable at startup reappear once the server is back.
+    await availability.refresh()
     return {
-        'libraries': names if available is None else available,
-        'unavailable': unavailable,
+        'libraries': availability.available or [],
+        'unavailable': availability.unavailable,
     }
 
 
@@ -200,25 +204,34 @@ async def library_filters(
 
 @router.get('/sync/status', response_model=SyncStateResponse, dependencies=[Depends(require_role(Role.CREATOR))])
 async def sync_status(
-    request: Request,
     sync_engine: SyncEngine = Depends(get_sync_engine),
+    availability: LibraryAvailability = Depends(get_library_availability),
 ) -> dict[str, Any]:
-    available = request.app.state.available_libraries
+    available = availability.available
     return await asyncio.to_thread(sync_engine.get_sync_status, available)
 
 
 @router.post('/sync', response_model=SyncStateResponse, dependencies=[Depends(require_role(Role.CREATOR))])
 async def trigger_sync(
-    request: Request,
     force_full: bool = Query(default=False),
     bypass_cooldown: bool = Query(default=False),
     sync_engine: SyncEngine = Depends(get_sync_engine),
+    availability: LibraryAvailability = Depends(get_library_availability),
 ) -> dict[str, Any]:
-    available = request.app.state.available_libraries
     if sync_engine.is_any_syncing():
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail='A synchronization is already in progress. Please wait for it to complete.',
+        )
+
+    # A manual sync always re-checks unreachable libraries so a recovered server is picked up immediately.
+    await availability.refresh(force=True)
+    available = availability.available or []
+    if not available:
+        reason = availability.describe_unavailable() or 'no libraries are configured'
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f'No photo library is reachable, so nothing can be synced ({reason}).',
         )
 
     if not force_full and not bypass_cooldown:

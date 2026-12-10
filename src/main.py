@@ -21,7 +21,8 @@ from src.config import AppSettings, ConfigError, load_settings
 from src.game.challenge_service import ChallengeService
 from src.game.service import GameService
 from src.i18n import SupportedLanguage, parse_accept_language
-from src.providers import BasePhotoProvider, ProviderError, create_photo_provider
+from src.providers import create_photo_provider
+from src.providers.availability import ensure_library_availability
 from src.storage.challenge import ChallengeStore
 from src.storage.db import DatabaseManager
 from src.storage.leaderboard import LeaderboardStore
@@ -106,24 +107,8 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
             settings.data_path,
             settings.log_level,
         )
-        provider: BasePhotoProvider = app.state.photo_provider
-        available: list[str] = []
-        unavailable: dict[str, str] = {}
-        for library_name in provider.list_libraries():
-            try:
-                await provider.validate_access(library_name)
-                available.append(library_name)
-                logger.info(
-                    '✅ Library %r validated successfully with %s provider',
-                    library_name,
-                    provider.provider_id,
-                )
-            except ProviderError as exc:
-                unavailable[library_name] = str(exc)
-                logger.warning('⚠️ Library %r is unavailable and was hidden from setup: %s', library_name, exc)
-
-        app.state.available_libraries = available
-        app.state.unavailable_libraries = unavailable
+        availability = ensure_library_availability(app.state)
+        available = await availability.refresh(force=True)
 
         # Auto-trigger background metadata indexing on startup for available libraries
         if settings.auto_sync_on_startup:
@@ -132,6 +117,20 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
                 sync_engine.trigger_sync(lib_name, bypass_cooldown=True)
 
         periodic_tasks: list[asyncio.Task[None]] = []
+
+        async def _library_recovery_loop() -> None:
+            # Re-validate libraries that were unreachable (e.g. photo server still booting) so they
+            # reappear without restarting SnapGuess.
+            while True:
+                await asyncio.sleep(60)
+                current = ensure_library_availability(app.state)
+                recovered = await current.refresh()
+                if recovered and settings.auto_sync_on_startup:
+                    for lib_name in recovered:
+                        logger.info('Scheduling metadata sync for recovered library: %s', lib_name)
+                        sync_engine.trigger_sync(lib_name, bypass_cooldown=True)
+
+        periodic_tasks.append(asyncio.create_task(_library_recovery_loop()))
 
         async def _periodic_cleanup() -> None:
             last_db_maintenance = time.monotonic()
@@ -155,7 +154,7 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
             async def _periodic_sync_scheduler() -> None:
                 while True:
                     await asyncio.sleep(60)
-                    for lib_name in app.state.available_libraries or []:
+                    for lib_name in ensure_library_availability(app.state).available or []:
                         sync_engine.check_and_trigger_scheduled_sync(
                             lib_name,
                             delta_interval_hours=settings.auto_delta_sync_interval_hours,
@@ -197,8 +196,7 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
     app.state.challenge_store = challenge_store
     app.state.game_service = game_service
     app.state.challenge_service = challenge_service
-    app.state.available_libraries = None
-    app.state.unavailable_libraries = {}
+    app.state.library_availability = None
 
     app.add_middleware(LoggingContextMiddleware)
 
