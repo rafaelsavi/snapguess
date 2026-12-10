@@ -269,7 +269,7 @@ export function initFilterComponents() {
   if (el.syncLibraryBtn) {
     el.syncLibraryBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      triggerLibrarySync(onLibrariesChanged);
+      triggerLibrarySync(onSyncFinished);
     });
   }
 
@@ -1203,12 +1203,27 @@ export async function onLibrariesChanged(shouldSave = true) {
   }
 }
 
-export async function initLibraries() {
-  initFilterComponents();
+async function loadLibraryOptions() {
   const data = await api("/api/libraries");
   if (libraryMultiSelect) {
     libraryMultiSelect.setItems((data.libraries || []).map((name) => ({ id: name, name })));
   }
+  return data;
+}
+
+// Libraries that were unreachable may come back after a sync, so reload the list before the filters.
+async function onSyncFinished() {
+  try {
+    await loadLibraryOptions();
+  } catch (err) {
+    console.warn("Failed to reload libraries after sync:", err);
+  }
+  await onLibrariesChanged();
+}
+
+export async function initLibraries() {
+  initFilterComponents();
+  await loadLibraryOptions();
   // Restore library selection first so onLibrariesChanged queries the right library
   const raw = localStorage.getItem(STORAGE_KEY_PREFIX + "global");
   if (raw) {
@@ -1225,7 +1240,7 @@ export async function initLibraries() {
   saveGameSettings();
   updateFiltersSummaryBadge();
   triggerPreflightDebounced();
-  checkSyncStatus(onLibrariesChanged);
+  checkSyncStatus(onSyncFinished);
 }
 
 export function stepSelectOption(selectEl, direction) {

@@ -814,6 +814,61 @@ async def test_get_server_version_failure_returns_none() -> None:
 
 
 @pytest.mark.asyncio
+async def test_get_server_version_retries_after_failure() -> None:
+    server_up = False
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if not server_up:
+            return httpx.Response(502, text='Bad Gateway')
+        return httpx.Response(200, json={'major': 3, 'minor': 4, 'patch': 2})
+
+    client = build_client(handler)
+    assert await client.get_server_version() is None
+
+    # A failed probe must not be cached: once the server is back the version is detected
+    server_up = True
+    assert await client.get_server_version() == (3, 4, 2)
+
+
+@pytest.mark.asyncio
+async def test_concurrent_get_server_version_shares_failed_probe() -> None:
+    import asyncio
+
+    probe_calls = 0
+    server_up = False
+
+    async def async_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal probe_calls
+        if request.url.path == '/api/server/version':
+            probe_calls += 1
+            await asyncio.sleep(0.02)
+            if not server_up:
+                return httpx.Response(502, text='Bad Gateway')
+            return httpx.Response(200, json={'major': 3, 'minor': 4, 'patch': 2})
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(async_handler)
+    http_client = httpx.AsyncClient(transport=transport)
+    provider = ImmichPhotoProvider(
+        'https://immich.example.com/api',
+        {'a': 'k1', 'b': 'k2', 'c': 'k3'},
+        client=http_client,
+    )
+
+    results = await asyncio.gather(
+        provider.get_server_version(),
+        provider.get_server_version(),
+        provider.get_server_version(),
+    )
+    assert results == [None, None, None]
+    assert probe_calls == 1
+
+    server_up = True
+    assert await provider.get_server_version() == (3, 4, 2)
+    assert probe_calls == 2
+
+
+@pytest.mark.asyncio
 async def test_supports_search_v2_thresholds() -> None:
     versions = [
         ({'major': 3, 'minor': 2, 'patch': 0}, True),

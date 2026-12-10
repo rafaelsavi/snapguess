@@ -49,6 +49,8 @@ snapguess/
 │   │   ├── base.py      BasePhotoProvider abstract class and ProviderError base exception.
 │   │   ├── immich.py    ImmichPhotoProvider implementing BasePhotoProvider for Immich v3.2.0+.
 │   │   ├── local.py     LocalFolderPhotoProvider implementing BasePhotoProvider for local directory trees.
+│   │   ├── availability.py LibraryAvailability tracking reachable libraries and re-validating
+│   │   │                unavailable ones (startup outages recover without a restart).
 │   │   └── factory.py   Provider factory instantiating configured provider (via PHOTO_PROVIDER).
 │   ├── app_logging/     Structured logging and observability subsystem.
 │   │   ├── context.py   Async contextvars tracking (match_id, request_id, player_name).
