@@ -267,8 +267,17 @@ async def test_sync_503_error_popup_and_library_recovery_reload(page: Page) -> N
     # Server recovers and user clicks sync again -> library reloads into Libraries dropdown
     server_online = True
     await sync_btn.click()
-    await expect(page.locator('#sync-popup:not(.is-error)')).to_be_visible(timeout=5000)
+    recovery_popup = page.locator('#sync-popup:not(.is-error)')
+    await expect(recovery_popup).to_be_visible(timeout=5000)
+    await expect(page.locator('#sync-popup')).to_have_count(1)
     assert sync_calls == 2
+
+    # Clicking inside the sync popup must not bubble to toggle the filters accordion
+    await recovery_popup.locator('.sync-popup-message').click()
+    await expect(page.locator('#filters-toggle-btn')).to_have_attribute('aria-expanded', 'false')
+    await expect(recovery_popup).to_be_visible()
+
     await page.locator('#filters-toggle-btn').click()
     await page.locator('#library-multi-select .multi-select-trigger').click()
     await expect(page.locator('#library-multi-select .multi-select-dropdown')).to_contain_text('Family')
+    await expect(page.locator('.sync-popup')).to_have_count(0, timeout=2000)
