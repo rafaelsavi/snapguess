@@ -288,7 +288,7 @@ export const challengeGame = {
         if (onShowSummary) {
           onShowSummary();
         } else if (challengeSession.challengeData?.capability_token) {
-          navigate(`/play/${encodeURIComponent(challengeSession.challengeData.capability_token)}/summary`);
+          navigate(`/play/${encodeURIComponent(challengeSession.challengeData.capability_token)}/summary`, { replace: true });
         }
         return;
       }

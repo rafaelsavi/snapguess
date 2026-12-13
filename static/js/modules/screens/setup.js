@@ -251,7 +251,7 @@ export async function restartSameGame() {
     state.roundHistory = [];
 
     saveActiveMatchSession();
-    navigate(`/game/${encodeURIComponent(state.matchId)}`, { force: true });
+    navigate(`/game/${encodeURIComponent(state.matchId)}`, { replace: true, force: true });
     el.leaderboardCard.classList.add("hidden");
     showCard(el.gameCard);
 

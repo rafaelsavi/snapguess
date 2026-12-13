@@ -453,7 +453,7 @@ Player names in match and challenge result standings link to `/players/{playerNa
 ### Match Review & Replay Headers (`.replay-page-header`)
 
 - Match Replay (`#review-header-replay`) and Game / Challenge Summary (`#review-header-summary`) share a standardized layout (`replay.css`, `summary.css`):
-  - Top-left contextual back button (`.page-back-btn`) utilizing `navigateBack()` with fallback routing (`/replays` or `/challenges`).
+  - Top-left contextual back button (`.page-back-btn`) utilizing `navigateBack()` with role-aware fallback routing (`/replays`, `/challenges` for authenticated challenge summaries, or `/` for local match summaries and guests).
   - Left-aligned title block with mode icon, page heading, and metadata row (game mode badge, live poll indicator `#grand-reveal-live-pill` if active, and host/date text).
   - Compact match specification container (`.replay-match-meta-container` / `.summary-meta-items`).
 
