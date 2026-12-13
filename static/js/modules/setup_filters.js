@@ -5,7 +5,7 @@ import { MultiSelect } from "./components/multi_select.js";
 import { DateRangeSlider } from "./components/range_slider.js";
 import { PlayerInput } from "./components/player_input.js";
 import { loadLeaderboardDebounced, renderLeaderboard } from "./leaderboard.js";
-import { checkSyncStatus, triggerLibrarySync } from "./sync.js";
+import { checkSyncStatus, dismissSyncPopup, triggerLibrarySync } from "./sync.js";
 import { getMatchMetaCategories, renderMatchMetaItemsHtml } from "./components/match_meta.js";
 import { GAME_MODES } from "./modes/index.js";
 import {
@@ -227,9 +227,15 @@ export function initFilterComponents() {
   const headerEl = document.getElementById("filters-accordion-header");
   if (headerEl && contentEl) {
     headerEl.addEventListener("click", (e) => {
-      if (e.target.closest("#sync-library-btn") || e.target.closest(".sync-library-btn")) {
+      if (
+        e.target.closest("#sync-library-btn") ||
+        e.target.closest(".sync-library-btn") ||
+        e.target.closest("#sync-popup") ||
+        e.target.closest(".sync-popup")
+      ) {
         return;
       }
+      dismissSyncPopup();
       const isExpanded = toggleBtn ? toggleBtn.getAttribute("aria-expanded") === "true" : false;
       const nextExpanded = !isExpanded;
       playTapSound();

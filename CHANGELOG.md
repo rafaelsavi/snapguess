@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.6.3] - 2026-12-13
+
+### Fixed
+
+- **Sync Popup Blocking Filter Controls**: Clicking **Photo Filters** or anywhere outside the sync status popup now dismisses the popup immediately instead of leaving it overlapping the **Libraries** selector, and clicking inside the sync popup no longer toggles the filters panel unexpectedly.
+
 ## [4.6.2] - 2026-12-10
 
 ### Fixed

@@ -280,7 +280,7 @@ export async function triggerLibrarySync(onSyncComplete = null) {
   }
 }
 
-export function dismissSyncPopup() {
+export function dismissSyncPopup({ immediate = false } = {}) {
   if (_syncPopupDismissTimer) {
     clearTimeout(_syncPopupDismissTimer);
     _syncPopupDismissTimer = null;
@@ -296,18 +296,28 @@ export function dismissSyncPopup() {
   if (_activeSyncPopup) {
     const popup = _activeSyncPopup;
     _activeSyncPopup = null;
-    popup.classList.add("hide");
-    setTimeout(() => {
+    if (immediate) {
       if (popup.parentNode) {
         popup.remove();
       }
-    }, 250);
+    } else {
+      popup.removeAttribute("id");
+      popup.classList.add("hide");
+      setTimeout(() => {
+        if (popup.parentNode) {
+          popup.remove();
+        }
+      }, 250);
+    }
+  }
+  if (immediate) {
+    document.querySelectorAll(".sync-popup").forEach((node) => node.remove());
   }
 }
 
 export function showSyncCompletedPopup(status) {
   if (!status) return null;
-  dismissSyncPopup();
+  dismissSyncPopup({ immediate: true });
 
   const isError = Boolean(status.sync_error);
   const summary = status.last_sync_summary;
@@ -469,11 +479,7 @@ export function showSyncCompletedPopup(status) {
       dismissSyncPopup();
     }
   };
-  setTimeout(() => {
-    if (_activeSyncPopup === popup) {
-      document.addEventListener("click", _onSyncDocClick);
-    }
-  }, 100);
+  document.addEventListener("click", _onSyncDocClick);
 
   _onSyncKeyDown = (e) => {
     if (e.key === "Escape") {
