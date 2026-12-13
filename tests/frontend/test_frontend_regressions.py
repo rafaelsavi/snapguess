@@ -3468,3 +3468,34 @@ def test_unshuffle_cluster_hint_cleanup_spiderfy_timing_and_sticky_timer_cascade
     assert timer_css.index('[data-theme="dark"] .timer-row {') < timer_css.index(
         '@container game-timer scroll-state(stuck: top)'
     )
+
+
+def test_summary_back_navigation_history_replace_and_role_fallback() -> None:
+    """Verify summary transitions replace active game history and #summary-back-btn uses role-aware fallback."""
+    reveal_js = (JS_DIR / 'modules' / 'screens' / 'reveal.js').read_text(encoding='utf-8')
+    setup_js = (JS_DIR / 'modules' / 'screens' / 'setup.js').read_text(encoding='utf-8')
+    ch_game_js = (JS_DIR / 'modules' / 'challenge' / 'game.js').read_text(encoding='utf-8')
+    summary_js = (JS_DIR / 'modules' / 'screens' / 'summary.js').read_text(encoding='utf-8')
+
+    # 1. Local match finish replaces /game/:id rather than pushing /game/:id/summary on top of it
+    assert (
+        'navigate(`/game/${encodeURIComponent(state.matchId)}/summary`, { replace: true, force: true });' in reveal_js
+    )
+
+    # 2. restartSameGame replaces the active or finished match URL instead of stacking history entries
+    restart_block = setup_js.split('export async function restartSameGame()')[1].split(
+        'export async function handleAbandonGame'
+    )[0]
+    assert 'navigate(`/game/${encodeURIComponent(state.matchId)}`, { replace: true, force: true });' in restart_block
+
+    # 3. Challenge 409 conflict summary fallback uses replace: true
+    assert (
+        'navigate(`/play/${encodeURIComponent(challengeSession.challengeData.capability_token)}/summary`, '
+        '{ replace: true });' in ch_game_js
+    )
+
+    # 4. summary.js uses role-aware fallback and delegates click handling to app.js global [data-action='back']
+    assert 'import { api, hasRole } from "../api.js";' in summary_js
+    assert 'navigateBack' not in summary_js
+    assert 'backBtn.setAttribute("data-fallback", isChallenge && hasRole("user") ? "/challenges" : "/");' in summary_js
+    assert 'listenerAttached' not in summary_js

@@ -15,9 +15,9 @@
  */
 
 import { state, el, clearActiveMatchSession } from "../state.js";
-import { api } from "../api.js";
+import { api, hasRole } from "../api.js";
 import { t, getLocale, formatDateTime } from "../i18n.js";
-import { navigate, navigateBack } from "../router.js";
+import { navigate } from "../router.js";
 import { playVictoryFanfare } from "../audio.js";
 import { loadLeaderboard } from "../leaderboard.js";
 import { clearTimer } from "../timer.js";
@@ -127,16 +127,7 @@ export function renderSummaryTitleHeader(data = null) {
   );
 
   if (backBtn) {
-    backBtn.setAttribute("data-fallback", isChallenge ? "/challenges" : "/");
-    if (!backBtn.dataset.listenerAttached) {
-      backBtn.dataset.listenerAttached = "true";
-      backBtn.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const fallback = backBtn.getAttribute("data-fallback") || "/challenges";
-        navigateBack(fallback);
-      });
-    }
+    backBtn.setAttribute("data-fallback", isChallenge && hasRole("user") ? "/challenges" : "/");
   }
 
   // Heading is consistently "Game Results" (t("summary.heading"))

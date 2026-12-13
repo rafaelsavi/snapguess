@@ -109,7 +109,7 @@ export async function handleNextRound() {
     if (state.matchFinished) {
       state.justFinishedMatch = true;
       clearActiveMatchSession();
-      navigate(`/game/${encodeURIComponent(state.matchId)}/summary`, { force: true });
+      navigate(`/game/${encodeURIComponent(state.matchId)}/summary`, { replace: true, force: true });
       return;
     }
     showCard(el.gameCard);

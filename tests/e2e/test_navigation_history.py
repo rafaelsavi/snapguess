@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import re
+
+import httpx
 from playwright.async_api import Page, expect
+
+from tests.e2e.conftest import start_date_only_match
 
 
 async def test_replay_direct_navigation_falls_back_to_replays(page: Page) -> None:
@@ -297,3 +302,137 @@ async def test_nav_tab_clears_query_params_and_preserves_back_history(page: Page
         "() => window.location.pathname === '/players' && window.location.search === '?search=Alice'"
     )
     await expect(page.locator('#stats-players-search')).to_have_value('Alice')
+
+
+async def _play_date_only_rounds_to_summary(page: Page, rounds: int = 5) -> None:
+    """Complete all rounds of a date-only local match and wait for the summary route."""
+    for _ in range(rounds):
+        if await page.locator('#pass-overlay').is_visible():
+            await page.locator('#ready-btn').click()
+            await expect(page.locator('#pass-overlay')).to_be_hidden()
+        await expect(page.locator('#guessing-ui')).to_be_visible()
+        await page.locator('#date-guess-year').select_option('2021')
+        await page.locator('#date-guess-month').select_option('6')
+        await page.locator('#submit-answer').click()
+        await expect(page.locator('#reveal-ui')).to_be_visible()
+        next_btn = page.locator('#next-round')
+        await expect(next_btn).to_be_visible()
+        await next_btn.click()
+
+    await expect(page).to_have_url(re.compile(r'/game/[^/]+/summary$'))
+    await expect(page.locator('#summary-card')).to_be_visible()
+
+
+async def test_local_game_finish_back_returns_to_setup(page: Page) -> None:
+    """Finishing a local game replaces /game/:id so clicking #summary-back-btn returns to / in one click."""
+    await page.goto('/')
+    await start_date_only_match(page, rounds=5)
+    await expect(page).to_have_url(re.compile(r'/game/[^/]+$'))
+
+    await _play_date_only_rounds_to_summary(page, rounds=5)
+
+    back_btn = page.locator('#summary-back-btn')
+    await expect(back_btn).to_be_visible()
+    await back_btn.click()
+
+    await expect(page).to_have_url(re.compile(r'/$'))
+    await expect(page.locator('#setup-card')).to_be_visible()
+    await expect(page.locator('#summary-card')).to_be_hidden()
+
+
+async def test_local_game_restart_and_play_again_back_returns_to_setup(page: Page) -> None:
+    """Mid-game Restart and post-game Play Again replace history so Back from summary returns directly to /."""
+    await page.goto('/')
+    await start_date_only_match(page, rounds=5)
+    await expect(page).to_have_url(re.compile(r'/game/[^/]+$'))
+    first_match_url = page.url
+
+    # 1. Mid-game Restart via confirmation dialog
+    await expect(page.locator('#game-restart-btn')).to_be_visible()
+    await page.locator('#game-restart-btn').click()
+    dialog = page.locator('#app-dialog-modal')
+    await expect(dialog).to_be_visible()
+    await page.locator('#app-dialog-confirm-btn').click()
+    await expect(dialog).to_be_hidden()
+
+    await expect(page).to_have_url(re.compile(r'/game/[^/]+$'))
+    await page.wait_for_function('(prevUrl) => window.location.href !== prevUrl', arg=first_match_url)
+    second_match_url = page.url
+    assert second_match_url != first_match_url
+
+    # 2. Finish restarted match and click Play Again
+    await _play_date_only_rounds_to_summary(page, rounds=5)
+    play_again_btn = page.locator('#summary-play-again-btn')
+    await expect(play_again_btn).to_be_visible()
+    await play_again_btn.click()
+
+    await expect(page).to_have_url(re.compile(r'/game/[^/]+$'))
+    await page.wait_for_function('(prevUrl) => window.location.href !== prevUrl', arg=second_match_url)
+
+    # 3. Finish Play Again match and click #summary-back-btn once
+    await _play_date_only_rounds_to_summary(page, rounds=5)
+    back_btn = page.locator('#summary-back-btn')
+    await expect(back_btn).to_be_visible()
+    await back_btn.click()
+
+    await expect(page).to_have_url(re.compile(r'/$'))
+    await expect(page.locator('#setup-card')).to_be_visible()
+    await expect(page.locator('#game-ended-card')).to_be_hidden()
+
+
+async def test_challenge_summary_cold_start_back_respects_role(page: Page, e2e_server: str) -> None:
+    """Cold-start #summary-back-btn falls back to / for guests and /challenges for authenticated users."""
+    async with httpx.AsyncClient(base_url=e2e_server) as client:
+        res = await client.post(
+            '/api/challenge/create',
+            json={
+                'title': 'Back Fallback Role Check',
+                'creator_name': 'Host',
+                'game_mode': 'pinpoint',
+                'location_mode': False,
+                'date_mode': True,
+                'round_count': 5,
+                'round_length': 'unlimited',
+            },
+        )
+        assert res.status_code == 200
+        token = res.json()['capability_token']
+
+    auth_pattern = re.compile(r'/(?:play/)?api/auth/me$')
+
+    # 1. Guest cold-start on /play/:token/summary -> falls back to / (Home) without access error
+    await page.route(
+        auth_pattern,
+        lambda route: route.fulfill(
+            status=200,
+            json={'role': 'guest', 'email': None, 'name': None, 'authenticated': False},
+        ),
+    )
+    await page.goto(f'/play/{token}/summary')
+    await expect(page.locator('#summary-card')).to_be_visible()
+    back_btn = page.locator('#summary-back-btn')
+    await expect(back_btn).to_be_visible()
+    await expect(back_btn).to_have_attribute('data-fallback', '/')
+
+    await back_btn.click()
+    await expect(page).to_have_url(re.compile(r'/$'))
+    await expect(page.locator('#home-card')).to_be_visible()
+    await expect(page.locator('.share-toast')).to_have_count(0)
+
+    # 2. Authenticated user cold-start on /play/:token/summary -> falls back to /challenges
+    await page.unroute(auth_pattern)
+    await page.route(
+        auth_pattern,
+        lambda route: route.fulfill(
+            status=200,
+            json={'role': 'user', 'email': 'alice@example.com', 'name': 'Alice', 'authenticated': True},
+        ),
+    )
+    await page.goto(f'/play/{token}/summary')
+    await expect(page.locator('#summary-card')).to_be_visible()
+    await expect(back_btn).to_be_visible()
+    await expect(back_btn).to_have_attribute('data-fallback', '/challenges')
+
+    await back_btn.click()
+    await expect(page).to_have_url(re.compile(r'/challenges$'))
+    await expect(page.locator('#challenges-page-card')).to_be_visible()
