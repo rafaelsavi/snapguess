@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.6.4] - 2026-12-13
+
+### Fixed
+
+- **Game Results Back Navigation**: Clicking **Back** (or using the browser's Back button) from the Game Results screen now returns directly to Game Setup after finishing, restarting, or replaying a local game instead of reloading the results page, and returns guest players on shared challenge results to the Home screen instead of showing an access-restricted error.
+
 ## [4.6.3] - 2026-12-13
 
 ### Fixed
