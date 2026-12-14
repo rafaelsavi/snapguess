@@ -270,11 +270,15 @@ export function formatPlayerCellHtml(playerName, options = {}) {
   const badgeCls = isCurrentUser ? "legend-badge is-current-user user-gold-avatar" : "legend-badge";
   const awards = options.awardsHtml ? `<div class="player-awards-list">${options.awardsHtml}</div>` : "";
   const profileLabel = `${t("stats.view_profile")}: ${playerName}`;
+  const canViewProfile = state.auth?.role === "user" || state.auth?.role === "creator";
+  const nameHtml = canViewProfile
+    ? `<a class="player-name-text player-profile-link" href="/players/${encodeURIComponent(playerName)}" title="${escapeHtml(playerName)}" aria-label="${escapeHtml(profileLabel)}">${escapeHtml(playerName)}</a>`
+    : `<span class="player-name-text" title="${escapeHtml(playerName)}">${escapeHtml(playerName)}</span>`;
 
   return `
     <span class="player-cell">
       <span class="${badgeCls}" style="background:${escapeHtml(col)};">${escapeHtml(init)}</span>
-      <a class="player-name-text player-profile-link" href="/players/${encodeURIComponent(playerName)}" title="${escapeHtml(playerName)}" aria-label="${escapeHtml(profileLabel)}">${escapeHtml(playerName)}</a>
+      ${nameHtml}
     </span>
     ${awards}
   `;

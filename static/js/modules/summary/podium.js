@@ -1,4 +1,4 @@
-import { el } from "../state.js";
+import { state, el } from "../state.js";
 import { t } from "../i18n.js";
 
 export function renderPodium(summary, targetEl = null) {
@@ -50,12 +50,20 @@ export function renderPodium(summary, targetEl = null) {
     medal.className = `podium-medal podium-badge-${rank}`;
     medal.textContent = `${rank}`;
 
-    const name = document.createElement("a");
-    name.className = "podium-name player-profile-link";
-    name.href = `/players/${encodeURIComponent(player.player_name)}`;
-    const profileLabel = `${t("stats.view_profile")}: ${player.player_name}`;
-    name.title = profileLabel;
-    name.setAttribute("aria-label", profileLabel);
+    const canViewProfile = state.auth?.role === "user" || state.auth?.role === "creator";
+    let name;
+    if (canViewProfile) {
+      name = document.createElement("a");
+      name.className = "podium-name player-profile-link";
+      name.href = `/players/${encodeURIComponent(player.player_name)}`;
+      const profileLabel = `${t("stats.view_profile")}: ${player.player_name}`;
+      name.title = profileLabel;
+      name.setAttribute("aria-label", profileLabel);
+    } else {
+      name = document.createElement("div");
+      name.className = "podium-name";
+      name.title = player.player_name;
+    }
     name.textContent = player.player_name;
 
     const score = document.createElement("div");

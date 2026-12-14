@@ -6,7 +6,8 @@
 import { state, el } from "../state.js";
 import { t, tOr, formatDateTime } from "../i18n.js";
 import { showCard } from "./common.js";
-import { navigate, navigateBack } from "../router.js";
+import { navigate } from "../router.js";
+import { hasRole } from "../api.js";
 import { escapeHtml, playerColor, playerInitial } from "../formatters.js";
 import { showMatchSummaryByMatchId, refreshSummaryLanguage } from "./summary.js";
 import { copyToClipboard } from "../summary/share.js";
@@ -21,24 +22,6 @@ export function initReplay() {
   _listenersBound = true;
 
   initReplayCatalog();
-
-  const backBtn = document.getElementById("replay-back-btn");
-  if (backBtn) {
-    backBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      navigateBack("/replays");
-    });
-  }
-
-  const errBackBtn = document.getElementById("replay-error-back-btn");
-  if (errBackBtn) {
-    errBackBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      navigateBack("/replays");
-    });
-  }
 
   const shareBtn = document.getElementById("replay-share-btn");
   if (shareBtn) {
@@ -347,17 +330,22 @@ function renderMatchesHistory(matches) {
       return;
     }
 
+    const isCreator = hasRole("creator");
     container.innerHTML = `
       <div class="stats-empty-guide">
         <div class="stats-empty-icon-wrap" aria-hidden="true">🎬</div>
         <h3 class="stats-empty-title">${t("replay.empty_title")}</h3>
         <p class="stats-empty-desc">${t("replay.empty_desc")}</p>
         <div class="stats-empty-actions">
-          <button type="button" id="replay-empty-play-btn" class="btn-primary">
+          ${
+            isCreator
+              ? `<button type="button" id="replay-empty-play-btn" class="btn-primary">
             <span>🎮</span>
             <span>${t("replay.play_match_cta")}</span>
-          </button>
-          <button type="button" id="replay-empty-challenge-btn" class="btn-secondary">
+          </button>`
+              : ""
+          }
+          <button type="button" id="replay-empty-challenge-btn" class="${isCreator ? "btn-secondary" : "btn-primary"}">
             <span>⚔️</span>
             <span>${t("stats.browse_challenges_cta")}</span>
           </button>

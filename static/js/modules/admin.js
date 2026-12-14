@@ -8,6 +8,7 @@
 import { state, el } from "./state.js";
 import { api } from "./api.js";
 import { t, tOr, formatDateTime } from "./i18n.js";
+import { navigate } from "./router.js";
 import { showShareToast, copyToClipboard } from "./summary/share.js";
 import { startMatch, returnToSetup, ensureLobbyReady } from "./screens/setup.js";
 import {
@@ -197,9 +198,16 @@ export function initAdminModal() {
     _openLinkBtn.addEventListener("click", () => {
       playTapSound();
       const url = _createdUrlInput?.value;
-      if (url) {
-        window.location.href = url;
-      }
+      if (!url) return;
+      try {
+        const parsed = new URL(url, window.location.origin);
+        if (parsed.origin === window.location.origin) {
+          closeAdminModal();
+          navigate(parsed.pathname + parsed.search);
+          return;
+        }
+      } catch (_) {}
+      window.location.href = url;
     });
   }
 }

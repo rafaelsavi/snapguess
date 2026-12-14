@@ -795,7 +795,7 @@ function initHomeCard() {
     }
   });
 
-  setNavigationGuard(async (toRoute, fromRoute) => {
+  setNavigationGuard((toRoute, fromRoute) => {
     if (!canAccessRoute(toRoute.type, state.auth.role)) {
       const msg = state.auth.role === "guest" ? t("auth.access_restricted_user") : t("auth.access_restricted_creator");
       showShareToast(msg);
@@ -804,24 +804,25 @@ function initHomeCard() {
     const isStandardGame = fromRoute.type === RouteType.GAME_ACTIVE && isGameActive();
     const isChallengeGame = fromRoute.type === RouteType.CHALLENGE && challenge.isGameActive();
     if ((isStandardGame || isChallengeGame) && toRoute.path !== fromRoute.path) {
-      const confirmed = await showConfirmDialog({
+      return showConfirmDialog({
         title: t("game.abandon_title"),
         message: t("game.abandon_exit_message"),
         confirmText: t("game.abandon_exit_btn"),
         cancelText: t("common.cancel"),
         isDanger: true,
         icon: "danger",
-      });
-      if (confirmed) {
-        clearTimer();
-        if (isChallengeGame) {
-          challenge.reset();
-        } else {
-          clearActiveMatchSession();
+      }).then((confirmed) => {
+        if (confirmed) {
+          clearTimer();
+          if (isChallengeGame) {
+            challenge.reset();
+          } else {
+            clearActiveMatchSession();
+          }
+          return true;
         }
-        return true;
-      }
-      return false;
+        return false;
+      });
     }
     return true;
   });
