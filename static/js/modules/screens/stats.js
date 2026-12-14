@@ -4,10 +4,10 @@
  */
 
 import { state, el } from "../state.js";
-import { api } from "../api.js";
+import { api, hasRole } from "../api.js";
 import { t, tOr, formatDate, formatDateTime } from "../i18n.js";
 import { showCard } from "./common.js";
-import { navigate, navigateBack } from "../router.js";
+import { navigate } from "../router.js";
 import { playerColor, playerInitial, escapeHtml, formatRankBadge } from "../formatters.js";
 import { attachPlayerAutocomplete } from "../components/player_autocomplete.js";
 
@@ -94,15 +94,6 @@ export function initStats() {
       } else {
         loadPlayerDirectory();
       }
-    });
-  }
-
-  const profileBackBtn = document.getElementById("profile-back-to-hub-btn");
-  if (profileBackBtn) {
-    profileBackBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      navigateBack("/players");
     });
   }
 }
@@ -247,17 +238,22 @@ function renderPlayerDirectory(players) {
       return;
     }
 
+    const isCreator = hasRole("creator");
     container.innerHTML = `
       <div class="stats-empty-guide">
         <div class="stats-empty-icon-wrap" aria-hidden="true">👥</div>
         <h3 class="stats-empty-title">${t("stats.empty_players_title")}</h3>
         <p class="stats-empty-desc">${t("stats.empty_players_desc")}</p>
         <div class="stats-empty-actions">
-          <button type="button" id="stats-empty-play-btn" class="btn-primary">
+          ${
+            isCreator
+              ? `<button type="button" id="stats-empty-play-btn" class="btn-primary">
             <span>🎮</span>
             <span>${t("stats.start_game_cta")}</span>
-          </button>
-          <button type="button" id="stats-empty-challenge-btn" class="btn-secondary">
+          </button>`
+              : ""
+          }
+          <button type="button" id="stats-empty-challenge-btn" class="${isCreator ? "btn-secondary" : "btn-primary"}">
             <span>⚔️</span>
             <span>${t("stats.browse_challenges_cta")}</span>
           </button>
@@ -400,11 +396,6 @@ export async function showPlayerProfile(playerName) {
           </button>
         </div>
       `;
-      document.getElementById("profile-back-btn")?.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        navigateBack("/players");
-      });
     }
   }
 }
@@ -704,12 +695,6 @@ function renderPlayerProfile(data) {
       </div>
     </div>
   `;
-
-  document.getElementById("profile-back-to-hub-btn")?.addEventListener("click", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    navigateBack("/players");
-  });
 
   document.getElementById("profile-view-all-replays-link")?.addEventListener("click", (e) => {
     e.preventDefault();

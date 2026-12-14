@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.6.5] - 2026-12-13
+
+### Fixed
+
+- **In-Game Browser Back & Exit Navigation**: Canceling or confirming the browser Back confirmation during an active match now preserves browser history cleanly, confirming mid-game **Exit** no longer leaves abandoned games reachable via Back, and Back navigation between hubs and profiles no longer duplicates history entries.
+- **Challenge "Play Now" Seamless Launch**: Clicking **Play Now** right after creating a challenge now opens it instantly without a full page reload and preserves Back navigation to Game Setup.
+- **Guest Standings & Player Empty-State Polish**: Player names on challenge podiums and standings tables are no longer rendered as inaccessible profile links for guest players, and empty **Match Replays** and **Players** views now highlight **Browse Challenges** for non-host players instead of showing a host-only **Play a Match** / **Start a Game** button.
+
 ## [4.6.4] - 2026-12-13
 
 ### Fixed

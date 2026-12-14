@@ -436,3 +436,272 @@ async def test_challenge_summary_cold_start_back_respects_role(page: Page, e2e_s
     await back_btn.click()
     await expect(page).to_have_url(re.compile(r'/challenges$'))
     await expect(page.locator('#challenges-page-card')).to_be_visible()
+
+
+async def test_popstate_guard_preserves_history_on_cancel_and_confirm(page: Page) -> None:
+    """Browser Back mid-game prompts confirmation and preserves appIndex on both Cancel and Confirm."""
+    await page.goto('/')
+    await start_date_only_match(page, rounds=5)
+    await expect(page).to_have_url(re.compile(r'/game/[^/]+$'))
+    match_url = page.url
+
+    assert await page.evaluate('() => window.history.state?.appIndex') == 1
+
+    # 1. Press Browser Back -> Cancel must stay on match and preserve appIndex === 1
+    await page.go_back()
+    dialog = page.locator('#app-dialog-modal')
+    await expect(dialog).to_be_visible()
+    await page.locator('#app-dialog-cancel-btn').click()
+    await expect(dialog).to_be_hidden()
+
+    await expect(page).to_have_url(match_url)
+    await expect(page.locator('#game-card')).to_be_visible()
+    assert await page.evaluate('() => window.history.state?.appIndex') == 1
+
+    # 2. Press Browser Back again -> Confirm must return to / with appIndex === 0 and no duplicate /
+    await page.go_back()
+    await expect(dialog).to_be_visible()
+    await page.locator('#app-dialog-confirm-btn').click()
+    await expect(dialog).to_be_hidden()
+
+    await expect(page).to_have_url(re.compile(r'/$'))
+    await expect(page.locator('#setup-card')).to_be_visible()
+    assert await page.evaluate('() => window.history.state?.appIndex') == 0
+
+
+async def test_normal_back_navigation_does_not_duplicate_history(page: Page) -> None:
+    """In-app Back from a profile leaves browser Back clean so one go_back returns directly to /."""
+    await page.route(
+        '**/api/players?*',
+        lambda route: route.fulfill(
+            status=200,
+            content_type='application/json',
+            json=[
+                {
+                    'player_name': 'Alice',
+                    'avatar_color': '#ff5722',
+                    'matches_played': 2,
+                    'win_rate_pct': 50.0,
+                    'career_points': 8000,
+                    'last_played_at': '2026-03-01T12:00:00Z',
+                }
+            ],
+        ),
+    )
+    await page.route(
+        '**/api/players/Alice/profile*',
+        lambda route: route.fulfill(
+            status=200,
+            content_type='application/json',
+            json={
+                'player': {
+                    'player_name': 'Alice',
+                    'avatar_color': '#ff5722',
+                    'first_played_at': '2026-01-01T12:00:00Z',
+                    'matches_played': 2,
+                    'matches_won': 1,
+                    'win_rate_pct': 50.0,
+                    'career_points': 8000,
+                    'avg_accuracy_pct': 85.0,
+                    'peak_match_accuracy_pct': 92.0,
+                    'podiums_count': 1,
+                },
+                'analytics': {
+                    'best_distance_km': 2.5,
+                    'perfect_location_rounds_count': 1,
+                    'avg_location_accuracy_pct': 85.0,
+                    'avg_date_accuracy_pct': 85.0,
+                    'exact_year_month_pct': 50.0,
+                    'exact_year_pct': 100.0,
+                    'perfect_date_rounds_count': 1,
+                    'avg_response_time_seconds': 5.0,
+                    'fastest_response_time_seconds': 3.0,
+                    'total_active_time_seconds': 60,
+                    'preferred_cadence': 'Casual',
+                    'location_tiers': [],
+                    'date_tiers': [],
+                    'mode_mastery': [],
+                },
+                'recent_matches': [],
+            },
+        ),
+    )
+
+    await page.goto('/')
+    assert await page.evaluate('() => window.history.state?.appIndex') == 0
+
+    await page.locator('#stats-nav-btn').click()
+    await expect(page.locator('#stats-page-card')).to_be_visible()
+    assert await page.evaluate('() => window.history.state?.appIndex') == 1
+
+    await page.locator('.player-card[data-player="Alice"]').click()
+    await expect(page.locator('.player-hero-name')).to_have_text('Alice')
+    assert await page.evaluate('() => window.history.state?.appIndex') == 2
+
+    await page.locator('#profile-back-to-hub-btn').click()
+    await expect(page).to_have_url(re.compile(r'/players$'))
+    assert await page.evaluate('() => window.history.state?.appIndex') == 1
+
+    await page.go_back()
+    await expect(page).to_have_url(re.compile(r'/$'))
+    await expect(page.locator('#setup-card')).to_be_visible()
+    assert await page.evaluate('() => window.history.state?.appIndex') == 0
+
+
+async def test_abandon_local_game_exit_does_not_leave_dead_match_in_history(page: Page) -> None:
+    """Confirming mid-game Exit replaces /game/:id so Browser Back from / does not hit Match in Progress."""
+    await page.goto('/')
+    await start_date_only_match(page, rounds=5)
+    await expect(page).to_have_url(re.compile(r'/game/[^/]+$'))
+
+    await page.locator('#game-exit-btn').click()
+    dialog = page.locator('#app-dialog-modal')
+    await expect(dialog).to_be_visible()
+    await page.locator('#app-dialog-confirm-btn').click()
+    await expect(dialog).to_be_hidden()
+
+    await expect(page).to_have_url(re.compile(r'/$'))
+    await expect(page.locator('#setup-card')).to_be_visible()
+
+    await page.go_back()
+    await expect(page.locator('#game-ended-card')).to_be_hidden()
+    assert '/game/' not in page.url
+
+
+async def test_prepare_modal_play_now_uses_spa_navigation_and_preserves_back_history(page: Page) -> None:
+    """Clicking Play Now in the challenge creation modal uses SPA navigate() and preserves setup config on Back."""
+    await page.goto('/')
+    await page.evaluate(
+        '() => { window.__spaAlive = true; '
+        'window.__state.lastMatchConfig = { game_mode: "pinpoint", round_count: 20 }; }'
+    )
+
+    await page.locator('#mode-unshuffle-btn').click()
+    await expect(page.locator('#mode-unshuffle-btn')).to_have_class(re.compile(r'\bactive\b'))
+
+    await page.locator('#prepare-game-btn').click()
+    modal = page.locator('#prepare-game-modal')
+    await expect(modal).to_be_visible()
+
+    await page.locator('#tab-challenge-game').click()
+    creator_input = page.locator('#challenge-creator-name-input')
+    if not (await creator_input.input_value()).strip():
+        await creator_input.fill('Host')
+
+    await page.locator('#challenge-generate-btn').click()
+    play_now_btn = page.locator('#challenge-open-link-btn')
+    await expect(play_now_btn).to_be_visible()
+    await play_now_btn.click()
+
+    await expect(modal).to_be_hidden()
+    await expect(page).to_have_url(re.compile(r'/play/[^/]+$'))
+    await expect(page.locator('#challenge-card')).to_be_visible()
+    assert await page.evaluate('() => window.__spaAlive === true')
+    assert await page.evaluate('() => window.history.state?.appIndex') == 1
+
+    await page.go_back()
+    await expect(page).to_have_url(re.compile(r'/$'))
+    await expect(page.locator('#setup-card')).to_be_visible()
+    await expect(page.locator('#mode-unshuffle-btn')).to_have_class(re.compile(r'\bactive\b'))
+
+
+async def test_guest_summary_player_names_not_links_and_user_empty_states_hide_start_game(
+    page: Page, e2e_server: str
+) -> None:
+    """Guests see plain text player names on challenge summary; non-creator users see Browse Challenges primary CTA."""
+    async with httpx.AsyncClient(base_url=e2e_server) as client:
+        res = await client.post(
+            '/api/challenge/create',
+            json={
+                'title': 'Guest Podium Links Check',
+                'creator_name': 'Host',
+                'game_mode': 'pinpoint',
+                'location_mode': False,
+                'date_mode': True,
+                'round_count': 5,
+                'round_length': 'unlimited',
+            },
+        )
+        assert res.status_code == 200
+        token = res.json()['capability_token']
+
+    auth_pattern = re.compile(r'/(?:play/)?api/auth/me$')
+
+    # 1. Guest views /play/:token/summary with 2 finished players -> podium & table have 0 profile links
+    await page.route(
+        auth_pattern,
+        lambda route: route.fulfill(
+            status=200,
+            json={'role': 'guest', 'email': None, 'name': None, 'authenticated': False},
+        ),
+    )
+    await page.route(
+        f'**/play/api/{token}/leaderboard*',
+        lambda route: route.fulfill(
+            status=200,
+            content_type='application/json',
+            json={
+                'challenge_id': 'ch-guest-links',
+                'title': 'Guest Podium Links Check',
+                'game_mode': 'pinpoint',
+                'location_mode': False,
+                'date_mode': True,
+                'total_rounds': 5,
+                'is_game_over': True,
+                'is_concluded': True,
+                'leaderboard': [
+                    {
+                        'player_name': 'Alice',
+                        'is_finished': True,
+                        'completed_rounds': 5,
+                        'total_score': 22000,
+                        'is_winner': True,
+                        'rank': 1,
+                        'accuracy_pct': 88.0,
+                    },
+                    {
+                        'player_name': 'Bob',
+                        'is_finished': True,
+                        'completed_rounds': 5,
+                        'total_score': 18000,
+                        'is_winner': False,
+                        'rank': 2,
+                        'accuracy_pct': 72.0,
+                    },
+                ],
+                'rounds': [],
+            },
+        ),
+    )
+
+    await page.goto(f'/play/{token}/summary')
+    await expect(page.locator('#summary-card')).to_be_visible()
+    await expect(page.locator('.podium')).to_be_visible()
+    await expect(page.locator('#summary-table tbody tr')).to_have_count(2)
+    await expect(page.locator('#summary-card a.player-profile-link')).to_have_count(0)
+
+    # 2. Regular User sees empty /replays and /players without host-only Play/Start Game button
+    await page.unroute(auth_pattern)
+    await page.route(
+        auth_pattern,
+        lambda route: route.fulfill(
+            status=200,
+            json={'role': 'user', 'email': 'alice@example.com', 'name': 'Alice', 'authenticated': True},
+        ),
+    )
+    await page.route('**/api/matches?*', lambda route: route.fulfill(status=200, json=[]))
+    await page.route('**/api/players?*', lambda route: route.fulfill(status=200, json=[]))
+
+    await page.goto('/replays')
+    await expect(page.locator('#replays-page-card')).to_be_visible()
+    await expect(page.locator('#replay-empty-play-btn')).to_have_count(0)
+    replay_chal_btn = page.locator('#replay-empty-challenge-btn')
+    await expect(replay_chal_btn).to_be_visible()
+    await expect(replay_chal_btn).to_have_class(re.compile(r'\bbtn-primary\b'))
+
+    await page.goto('/players')
+    await expect(page.locator('#stats-page-card')).to_be_visible()
+    await expect(page.locator('#stats-empty-play-btn')).to_have_count(0)
+    stats_chal_btn = page.locator('#stats-empty-challenge-btn')
+    await expect(stats_chal_btn).to_be_visible()
+    await expect(stats_chal_btn).to_have_class(re.compile(r'\bbtn-primary\b'))

@@ -169,7 +169,7 @@ export async function startMatch(event) {
   }
 }
 
-export function returnToSetup({ updateUrl = true } = {}) {
+export function returnToSetup({ updateUrl = true, replace = false } = {}) {
   document.documentElement.classList.remove("route-non-lobby");
   state.startingMatch = false;
   state.activeLeaderboardConfig = null;
@@ -210,7 +210,7 @@ export function returnToSetup({ updateUrl = true } = {}) {
     submitBtn.disabled = Boolean(hasWarning);
   }
   if (updateUrl) {
-    navigate("/", { force: true });
+    navigate("/", { replace, force: true });
   }
   if (_ensureLobbyInitializedFn) {
     _ensureLobbyInitializedFn().catch((err) => console.warn("Lobby setup error:", err));
@@ -225,7 +225,7 @@ export async function restartSameGame() {
 
   const config = state.lastMatchConfig;
   if (!config) {
-    returnToSetup();
+    returnToSetup({ replace: true });
     return;
   }
 
@@ -284,7 +284,7 @@ export async function handleAbandonGame(action) {
     }
     clearTimer();
     challenge.reset();
-    returnToSetup();
+    returnToSetup({ replace: true });
     return;
   }
   const confirmed = await confirmAbandonMatch(action);
@@ -292,6 +292,6 @@ export async function handleAbandonGame(action) {
   if (action === "restart") {
     restartSameGame().catch((err) => showAlert(err.message));
   } else {
-    returnToSetup();
+    returnToSetup({ replace: true });
   }
 }

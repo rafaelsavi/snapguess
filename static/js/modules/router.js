@@ -6,6 +6,10 @@
 let currentRouteHandler = null;
 let navigationGuardFn = null;
 let currentPath = normalizePath((window.location.pathname || "/") + (window.location.search || ""));
+let _trackedAppIndex = 0;
+let _pendingProgrammaticPops = 0;
+let _onProgrammaticPop = null;
+let _guardInFlight = false;
 
 export const RouteType = {
   LOBBY: "LOBBY",
@@ -210,9 +214,13 @@ export async function navigate(path, { replace = false, state = null, force = fa
   if (replace) {
     const nextState = { ...currentBrowserState, ...baseCustomState, appIndex: currentAppIndex };
     history.replaceState(nextState, "", targetPath);
+    _trackedAppIndex = currentAppIndex;
   } else if (currentBrowserPath !== targetPath) {
     const nextState = { ...baseCustomState, appIndex: currentAppIndex + 1 };
     history.pushState(nextState, "", targetPath);
+    _trackedAppIndex = currentAppIndex + 1;
+  } else {
+    _trackedAppIndex = currentAppIndex;
   }
 
   currentPath = targetPath;
@@ -270,31 +278,98 @@ export function initRouter(handler) {
   if (typeof window !== "undefined" && window.history) {
     const currentBrowserState = window.history.state || {};
     if (typeof currentBrowserState.appIndex !== "number") {
+      _trackedAppIndex = 0;
       try {
         window.history.replaceState({ ...currentBrowserState, appIndex: 0 }, "", window.location.href);
       } catch (_) { }
+    } else {
+      _trackedAppIndex = currentBrowserState.appIndex;
     }
   }
 
   window.addEventListener("popstate", async (event) => {
+    if (_pendingProgrammaticPops > 0) {
+      _pendingProgrammaticPops -= 1;
+      return;
+    }
+
+    if (_onProgrammaticPop) {
+      const cb = _onProgrammaticPop;
+      _onProgrammaticPop = null;
+      cb();
+      return;
+    }
+
     const newPath = normalizePath(window.location.pathname + window.location.search);
+    const targetAppIndex = typeof event.state?.appIndex === "number" ? event.state.appIndex : 0;
+
+    if (_guardInFlight) {
+      const delta = _trackedAppIndex - targetAppIndex;
+      if (delta !== 0) {
+        _pendingProgrammaticPops += 1;
+        window.history.go(delta);
+      }
+      return;
+    }
+
     const fromRoute = parseRoute(currentPath);
     const toRoute = parseRoute(newPath);
 
     if (navigationGuardFn && currentPath !== newPath) {
-      // Revert current URL in browser history while awaiting dialog confirmation
-      history.pushState(event.state, "", currentPath);
-
       const guardRes = navigationGuardFn(toRoute, fromRoute);
-      const allowed = guardRes && typeof guardRes.then === "function" ? await guardRes : guardRes;
+      const isAsync = Boolean(guardRes && typeof guardRes.then === "function");
+
+      if (!isAsync) {
+        if (!guardRes) {
+          const delta = _trackedAppIndex - targetAppIndex;
+          if (delta !== 0) {
+            _pendingProgrammaticPops += 1;
+            window.history.go(delta);
+          } else {
+            history.pushState({ appIndex: _trackedAppIndex }, "", currentPath);
+          }
+          return;
+        }
+        currentPath = newPath;
+        _trackedAppIndex = targetAppIndex;
+        dispatchRoute(toRoute);
+        return;
+      }
+
+      _guardInFlight = true;
+      const delta = _trackedAppIndex - targetAppIndex;
+      if (delta !== 0) {
+        _pendingProgrammaticPops += 1;
+        window.history.go(delta);
+      } else {
+        history.pushState({ appIndex: _trackedAppIndex }, "", currentPath);
+      }
+
+      let allowed = false;
+      try {
+        allowed = Boolean(await guardRes);
+      } finally {
+        _guardInFlight = false;
+      }
       if (!allowed) {
         return;
       }
-      navigate(newPath, { force: true, replace: true });
+
+      if (delta !== 0) {
+        _onProgrammaticPop = () => {
+          currentPath = newPath;
+          _trackedAppIndex = targetAppIndex;
+          dispatchRoute(toRoute);
+        };
+        window.history.go(-delta);
+      } else {
+        navigate(newPath, { force: true, replace: true });
+      }
       return;
     }
 
     currentPath = newPath;
+    _trackedAppIndex = targetAppIndex;
     dispatchRoute(toRoute);
   });
 

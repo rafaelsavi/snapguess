@@ -2891,11 +2891,10 @@ def test_general_back_button_strategy_and_router_history_tracking() -> None:
     assert 'window.history.back();' in router_js
     assert 'navigate(fallbackPath, { replace: true });' in router_js
 
-    # 2. replay.js delegates back actions to navigateBack("/replays")
-    assert 'navigateBack("/replays")' in replay_js
-
-    # 3. stats.js delegates back actions to navigateBack("/players") and uses common.back
-    assert 'navigateBack("/players")' in stats_js
+    # 2. replay.js and stats.js delegate back actions to app.js global [data-action='back'] (no duplicate listeners)
+    assert 'navigateBack' not in replay_js
+    assert 'navigateBack' not in stats_js
+    assert 'data-fallback="/players"' in stats_js
     assert '${t("common.back")}' in stats_js
 
     # 4. index.html configures replay back buttons with common.back and fallback metadata
@@ -3499,3 +3498,40 @@ def test_summary_back_navigation_history_replace_and_role_fallback() -> None:
     assert 'navigateBack' not in summary_js
     assert 'backBtn.setAttribute("data-fallback", isChallenge && hasRole("user") ? "/challenges" : "/");' in summary_js
     assert 'listenerAttached' not in summary_js
+
+
+def test_navigation_audit_fixes_popstate_exit_play_now_and_role_ux() -> None:
+    """Verify popstate history tracking, exit replace, SPA Play Now, and role-aware links/CTAs."""
+    router_js = (JS_DIR / 'modules' / 'router.js').read_text(encoding='utf-8')
+    setup_js = (JS_DIR / 'modules' / 'screens' / 'setup.js').read_text(encoding='utf-8')
+    admin_js = (JS_DIR / 'modules' / 'admin.js').read_text(encoding='utf-8')
+    formatters_js = (JS_DIR / 'modules' / 'formatters.js').read_text(encoding='utf-8')
+    podium_js = (JS_DIR / 'modules' / 'summary' / 'podium.js').read_text(encoding='utf-8')
+    replay_js = (JS_DIR / 'modules' / 'screens' / 'replay.js').read_text(encoding='utf-8')
+    stats_js = (JS_DIR / 'modules' / 'screens' / 'stats.js').read_text(encoding='utf-8')
+
+    # 1. router.js tracks _trackedAppIndex and drains _pendingProgrammaticPops before _onProgrammaticPop
+    assert '_trackedAppIndex' in router_js
+    assert '_pendingProgrammaticPops' in router_js
+    assert '_onProgrammaticPop' in router_js
+    assert router_js.index('if (_pendingProgrammaticPops > 0)') < router_js.index('if (_onProgrammaticPop)')
+    assert 'history.pushState(event.state, "", currentPath)' not in router_js
+
+    # 2. setup.js replaces history when abandoning a match via returnToSetup
+    abandon_block = setup_js.split('export async function handleAbandonGame')[1]
+    assert 'returnToSetup({ replace: true });' in abandon_block
+
+    # 3. admin.js navigates via SPA navigate(), closes modal on Play Now, and clears stale lastMatchConfig
+    assert 'import { navigate } from "./router.js";' in admin_js
+    assert 'closeAdminModal();' in admin_js
+    assert 'navigate(parsed.pathname + parsed.search);' in admin_js
+    gen_block = admin_js.split('async function handleGenerateChallenge')[1].split('function displayShareResult')[0]
+    assert 'state.lastMatchConfig = null;' in gen_block
+
+    # 4. formatters.js and podium.js gate player-profile-link on user/creator role
+    assert 'canViewProfile' in formatters_js
+    assert 'canViewProfile' in podium_js
+
+    # 5. replay.js and stats.js gate empty-state play/start CTA on creator role
+    assert 'hasRole("creator")' in replay_js
+    assert 'hasRole("creator")' in stats_js
