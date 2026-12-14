@@ -374,6 +374,9 @@ async function handleGenerateChallenge(e) {
       body: JSON.stringify(payload),
     });
 
+    state.lastMatchConfig = null;
+    saveGameSettings();
+    saveCurrentFilters();
     displayShareResult(res);
   } catch (err) {
     console.error("Failed to create challenge:", err);

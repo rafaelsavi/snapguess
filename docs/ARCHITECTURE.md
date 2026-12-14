@@ -430,9 +430,9 @@ Dynamic units and plural forms must always use parameterized interpolation (`{co
 
 For the complete client route inventory, per-journey flow diagrams (`push` vs `replace` history semantics), and edge-case navigation matrix, see [NAVIGATION.md](NAVIGATION.md).
 
-The frontend uses a mobile-first, responsive CSS architecture designed to render cleanly across desktop monitors and mobile phone screens down to 360px viewport widths:
+The frontend uses a mobile-first, responsive CSS architecture designed to render cleanly across desktop monitors and mobile phone screens down to 360px viewport widths.
 
-Player names in match and challenge result standings link to `/players/{playerName}` through a shared anchor style and delegated SPA navigation handler, which preserves the router's access and active-game guards.
+For authenticated `User` and `Creator` accounts, player names in match and challenge result podiums and standings link to `/players/{playerName}` through a shared anchor style and delegated SPA navigation handler (preserving router access and active-game guards), while `Guest` viewers see plain-text player names.
 
 ### Standardized Header Architecture
 

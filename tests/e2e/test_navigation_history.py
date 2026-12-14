@@ -569,9 +569,15 @@ async def test_abandon_local_game_exit_does_not_leave_dead_match_in_history(page
 
 
 async def test_prepare_modal_play_now_uses_spa_navigation_and_preserves_back_history(page: Page) -> None:
-    """Clicking Play Now in the challenge creation modal uses SPA navigate() without reloading."""
+    """Clicking Play Now in the challenge creation modal uses SPA navigate() and preserves setup config on Back."""
     await page.goto('/')
-    await page.evaluate('() => { window.__spaAlive = true; }')
+    await page.evaluate(
+        '() => { window.__spaAlive = true; '
+        'window.__state.lastMatchConfig = { game_mode: "pinpoint", round_count: 20 }; }'
+    )
+
+    await page.locator('#mode-unshuffle-btn').click()
+    await expect(page.locator('#mode-unshuffle-btn')).to_have_class(re.compile(r'\bactive\b'))
 
     await page.locator('#prepare-game-btn').click()
     modal = page.locator('#prepare-game-modal')
@@ -592,6 +598,11 @@ async def test_prepare_modal_play_now_uses_spa_navigation_and_preserves_back_his
     await expect(page.locator('#challenge-card')).to_be_visible()
     assert await page.evaluate('() => window.__spaAlive === true')
     assert await page.evaluate('() => window.history.state?.appIndex') == 1
+
+    await page.go_back()
+    await expect(page).to_have_url(re.compile(r'/$'))
+    await expect(page.locator('#setup-card')).to_be_visible()
+    await expect(page.locator('#mode-unshuffle-btn')).to_have_class(re.compile(r'\bactive\b'))
 
 
 async def test_guest_summary_player_names_not_links_and_user_empty_states_hide_start_game(

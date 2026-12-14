@@ -3510,20 +3510,23 @@ def test_navigation_audit_fixes_popstate_exit_play_now_and_role_ux() -> None:
     replay_js = (JS_DIR / 'modules' / 'screens' / 'replay.js').read_text(encoding='utf-8')
     stats_js = (JS_DIR / 'modules' / 'screens' / 'stats.js').read_text(encoding='utf-8')
 
-    # 1. router.js tracks _trackedAppIndex and uses _onProgrammaticPop / _pendingProgrammaticPops
+    # 1. router.js tracks _trackedAppIndex and drains _pendingProgrammaticPops before _onProgrammaticPop
     assert '_trackedAppIndex' in router_js
     assert '_pendingProgrammaticPops' in router_js
     assert '_onProgrammaticPop' in router_js
+    assert router_js.index('if (_pendingProgrammaticPops > 0)') < router_js.index('if (_onProgrammaticPop)')
     assert 'history.pushState(event.state, "", currentPath)' not in router_js
 
     # 2. setup.js replaces history when abandoning a match via returnToSetup
     abandon_block = setup_js.split('export async function handleAbandonGame')[1]
     assert 'returnToSetup({ replace: true });' in abandon_block
 
-    # 3. admin.js navigates via SPA navigate() and closes modal on Play Now
+    # 3. admin.js navigates via SPA navigate(), closes modal on Play Now, and clears stale lastMatchConfig
     assert 'import { navigate } from "./router.js";' in admin_js
     assert 'closeAdminModal();' in admin_js
     assert 'navigate(parsed.pathname + parsed.search);' in admin_js
+    gen_block = admin_js.split('async function handleGenerateChallenge')[1].split('function displayShareResult')[0]
+    assert 'state.lastMatchConfig = null;' in gen_block
 
     # 4. formatters.js and podium.js gate player-profile-link on user/creator role
     assert 'canViewProfile' in formatters_js

@@ -288,15 +288,15 @@ export function initRouter(handler) {
   }
 
   window.addEventListener("popstate", async (event) => {
+    if (_pendingProgrammaticPops > 0) {
+      _pendingProgrammaticPops -= 1;
+      return;
+    }
+
     if (_onProgrammaticPop) {
       const cb = _onProgrammaticPop;
       _onProgrammaticPop = null;
       cb();
-      return;
-    }
-
-    if (_pendingProgrammaticPops > 0) {
-      _pendingProgrammaticPops -= 1;
       return;
     }
 
