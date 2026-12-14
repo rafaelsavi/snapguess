@@ -428,6 +428,8 @@ Dynamic units and plural forms must always use parameterized interpolation (`{co
 
 ## UI Architecture & Responsive Mobile Layout
 
+For the complete client route inventory, per-journey flow diagrams (`push` vs `replace` history semantics), and edge-case navigation matrix, see [NAVIGATION.md](NAVIGATION.md).
+
 The frontend uses a mobile-first, responsive CSS architecture designed to render cleanly across desktop monitors and mobile phone screens down to 360px viewport widths:
 
 Player names in match and challenge result standings link to `/players/{playerName}` through a shared anchor style and delegated SPA navigation handler, which preserves the router's access and active-game guards.
